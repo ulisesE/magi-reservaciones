@@ -24,7 +24,8 @@ import { formatFriendlyDate, format12Hour, getCurrentMonthRange } from '../core/
 import { showReservationTicket } from './clientBookingModal.js';
 import { openModifyModal } from './requestsView.js';
 
-let activeSuperTab = 'BUSINESSES'; // 'BUSINESSES', 'RESERVATIONS', 'PLAYERS', 'CABINETS', 'VERSIONS', 'MACHINES', 'STAFF'
+let activeSuperTab = 'BUSINESSES'; // 'BUSINESSES', 'BILLING', 'RESERVATIONS', 'PLAYERS', 'CABINETS', 'VERSIONS', 'MACHINES', 'STAFF'
+let billingSelectedMonth = new Date().toISOString().slice(0, 7); // YYYY-MM
 let resSearchQuery = '';
 let resFilterBiz = '';
 let resFilterStatus = 'ALL';
@@ -112,6 +113,9 @@ export async function renderSuperadminView(container) {
                 <button class="filter-tab ${activeSuperTab === 'BUSINESSES' ? 'active' : ''}" data-tab="BUSINESSES">
                     <span>🏢 Locales (${totalBusinesses})</span>
                 </button>
+                <button class="filter-tab ${activeSuperTab === 'BILLING' ? 'active' : ''}" data-tab="BILLING">
+                    <span>💸 Cobros / Mensualidades</span>
+                </button>
                 <button class="filter-tab ${activeSuperTab === 'RESERVATIONS' ? 'active' : ''}" data-tab="RESERVATIONS">
                     <span>📋 Auditoría de Reservas (${globalReservations.length})</span>
                 </button>
@@ -190,6 +194,58 @@ export async function renderSuperadminView(container) {
             const biz = tenantManager.getAllBusinesses().find(b => b.id === bizId);
             if (biz) {
                 openBusinessModulesModal(biz, container);
+            }
+        });
+    });
+
+    // Eventos de Cobros / Mensualidades (BILLING)
+    container.querySelector('#billing-month-picker')?.addEventListener('change', (e) => {
+        if (e.target.value) {
+            billingSelectedMonth = e.target.value;
+            renderSuperadminView(container);
+        }
+    });
+
+    container.querySelectorAll('.btn-billing-config').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const biz = tenantManager.getAllBusinesses().find(b => b.id === btn.dataset.id);
+            if (biz) openBillingConfigModal(biz, container);
+        });
+    });
+
+    container.querySelectorAll('.btn-billing-toggle-paid').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const biz = tenantManager.getAllBusinesses().find(b => b.id === btn.dataset.id);
+            if (!biz) return;
+
+            const currentBilling = biz.billing || { dayOfMonth: 1, monthlyFee: 700, notes: '', paidPeriods: {} };
+            const paidPeriods = { ...(currentBilling.paidPeriods || {}) };
+            const isPaid = !!paidPeriods[billingSelectedMonth];
+
+            if (isPaid) {
+                if (!confirm(`¿Desmarcar el pago de ${biz.name} correspondiente a ${billingSelectedMonth}?`)) return;
+                delete paidPeriods[billingSelectedMonth];
+            } else {
+                const fee = Number(currentBilling.monthlyFee ?? 700);
+                paidPeriods[billingSelectedMonth] = {
+                    paidAt: new Date().toISOString(),
+                    amount: fee
+                };
+            }
+
+            try {
+                await tenantManager.updateBusiness(biz.id, {
+                    billing: {
+                        dayOfMonth: Number(currentBilling.dayOfMonth || 1),
+                        monthlyFee: Number(currentBilling.monthlyFee ?? 700),
+                        notes: currentBilling.notes || '',
+                        paidPeriods
+                    }
+                });
+                toast.success(isPaid ? `Pago de ${biz.name} revertido.` : `¡Pago de ${biz.name} registrado para ${billingSelectedMonth}!`);
+                renderSuperadminView(container);
+            } catch (err) {
+                toast.error("Error al actualizar el estado de pago.");
             }
         });
     });
@@ -1111,12 +1167,215 @@ function renderTabContent(tab, businesses, staffUsers, managers, cabinetModels, 
         `;
     }
 
+    if (tab === 'BILLING') {
+        const now = new Date();
+        const currentMonth = now.toISOString().slice(0, 7);
+        const todayDay = now.getDate();
+
+        const sortedBusinesses = [...businesses].sort((a, b) => {
+            const dayA = Number(a.billing?.dayOfMonth || 1);
+            const dayB = Number(b.billing?.dayOfMonth || 1);
+            return dayA - dayB;
+        });
+
+        let expectedTotal = 0;
+        let collectedTotal = 0;
+        let paidCount = 0;
+        let overdueCount = 0;
+
+        const rows = sortedBusinesses.map(b => {
+            const billing = b.billing || {};
+            const dayOfMonth = Number(billing.dayOfMonth || 1);
+            const monthlyFee = Number(billing.monthlyFee ?? 700);
+            const notes = billing.notes || '';
+            const paidInfo = billing.paidPeriods?.[billingSelectedMonth] || null;
+            const isBizActive = b.isActive !== false && b.status !== 'INACTIVE';
+
+            if (isBizActive) expectedTotal += monthlyFee;
+            if (paidInfo) {
+                collectedTotal += Number(paidInfo.amount ?? monthlyFee);
+                paidCount++;
+            }
+
+            let statusBadge = '';
+            if (paidInfo) {
+                const paidDate = paidInfo.paidAt ? new Date(paidInfo.paidAt).toLocaleDateString() : '';
+                statusBadge = `<span class="badge badge-success" title="Pagado el ${escapeHTML(paidDate)}">🟢 Pagado ($${Number(paidInfo.amount ?? monthlyFee).toLocaleString()})</span>`;
+            } else if (!isBizActive) {
+                statusBadge = `<span class="badge badge-dark">⏸️ Local Pausado</span>`;
+            } else if (billingSelectedMonth < currentMonth || (billingSelectedMonth === currentMonth && todayDay > dayOfMonth)) {
+                overdueCount++;
+                const daysLate = billingSelectedMonth === currentMonth ? (todayDay - dayOfMonth) : null;
+                statusBadge = `<span class="badge badge-danger">🔴 Vencido${daysLate ? ` (${daysLate}d)` : ''}</span>`;
+            } else if (billingSelectedMonth === currentMonth && todayDay === dayOfMonth) {
+                statusBadge = `<span class="badge badge-warning">🟡 Vence HOY</span>`;
+            } else if (billingSelectedMonth === currentMonth && (dayOfMonth - todayDay) <= 3) {
+                statusBadge = `<span class="badge badge-warning">🟡 En ${dayOfMonth - todayDay}d</span>`;
+            } else {
+                statusBadge = `<span class="badge badge-primary">⚪ Día ${dayOfMonth}</span>`;
+            }
+
+            return { b, dayOfMonth, monthlyFee, notes, paidInfo, isBizActive, statusBadge };
+        });
+
+        const pendingTotal = Math.max(0, expectedTotal - collectedTotal);
+
+        return `
+            <div class="settings-card" style="margin-bottom:20px;">
+                <div class="card-title-bar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                    <div class="title-with-icon">
+                        <span class="t-icon">💸</span>
+                        <div>
+                            <h3>Control de Mensualidades y Fechas de Pago por Local</h3>
+                            <small>Registra el día de corte, tarifa personalizada (base $700 MXN) y pagos mensuales sin lecturas extra</small>
+                        </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px;">
+                        <label for="billing-month-picker" style="font-size:0.82rem; color:var(--text-muted); font-weight:700;">Mes:</label>
+                        <input type="month" id="billing-month-picker" class="cyber-input-date" value="${escapeHTML(billingSelectedMonth)}">
+                    </div>
+                </div>
+
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin-bottom:18px;">
+                    <div style="background:var(--bg-dark-700); padding:14px; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
+                        <div style="font-size:0.75rem; color:var(--text-muted);">Esperado (${escapeHTML(billingSelectedMonth)})</div>
+                        <div style="font-size:1.35rem; font-weight:800; color:#ffffff; font-family:var(--font-mono);">$${expectedTotal.toLocaleString()}</div>
+                        <small style="color:var(--text-secondary);">${rows.filter(r => r.isBizActive).length} locales activos</small>
+                    </div>
+                    <div style="background:var(--bg-dark-700); padding:14px; border-radius:var(--radius-sm); border:1px solid rgba(104,242,5,0.3);">
+                        <div style="font-size:0.75rem; color:var(--text-muted);">Cobrado este mes</div>
+                        <div style="font-size:1.35rem; font-weight:800; color:var(--color-neon-lime); font-family:var(--font-mono);">$${collectedTotal.toLocaleString()}</div>
+                        <small style="color:var(--text-secondary);">${paidCount} local(es) pagado(s)</small>
+                    </div>
+                    <div style="background:var(--bg-dark-700); padding:14px; border-radius:var(--radius-sm); border:1px solid rgba(255,184,0,0.3);">
+                        <div style="font-size:0.75rem; color:var(--text-muted);">Por cobrar</div>
+                        <div style="font-size:1.35rem; font-weight:800; color:var(--color-neon-gold); font-family:var(--font-mono);">$${pendingTotal.toLocaleString()}</div>
+                        <small style="color:${overdueCount > 0 ? 'var(--color-neon-red)' : 'var(--text-secondary)'};">${overdueCount} vencido(s) al día ${todayDay}</small>
+                    </div>
+                </div>
+
+                <div class="catalogs-table-wrapper">
+                    <table class="catalogs-table">
+                        <thead>
+                            <tr>
+                                <th>Local / Sucursal</th>
+                                <th>Día de Pago</th>
+                                <th>Mensualidad</th>
+                                <th>Estado (${escapeHTML(billingSelectedMonth)})</th>
+                                <th>Notas / Acuerdo</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${rows.map(({ b, dayOfMonth, monthlyFee, notes, paidInfo, isBizActive, statusBadge }) => `
+                                <tr style="${!isBizActive ? 'opacity:0.65;' : ''}">
+                                    <td>
+                                        <div style="display:flex; align-items:center; gap:8px;">
+                                            <span style="font-size:1.3rem;">${b.logoIcon || '🕹️'}</span>
+                                            <div>
+                                                <strong style="color:#ffffff;">${escapeHTML(b.name)}</strong>
+                                                <div style="font-size:0.72rem; color:var(--text-muted);">${escapeHTML(b.city || '')}</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <span class="badge badge-dark" style="font-family:var(--font-mono);">Día ${dayOfMonth} c/mes</span>
+                                    </td>
+                                    <td>
+                                        <strong style="font-family:var(--font-mono); font-size:1rem; color:${monthlyFee === 0 ? 'var(--text-muted)' : (monthlyFee < 700 ? 'var(--piu-cyan)' : 'var(--color-neon-lime)')};">
+                                            $${monthlyFee.toLocaleString()}
+                                        </strong>
+                                    </td>
+                                    <td>${statusBadge}</td>
+                                    <td style="max-width:200px; font-size:0.8rem; color:var(--text-muted);">
+                                        ${notes ? escapeHTML(notes) : '<span style="opacity:0.5;">Tarifa estándar</span>'}
+                                    </td>
+                                    <td>
+                                        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                            <button type="button" class="btn btn-xs ${paidInfo ? 'btn-outline' : 'btn-primary glow-red'} btn-billing-toggle-paid" data-id="${b.id}">
+                                                ${paidInfo ? '↩️ Desmarcar' : '✅ Marcar Pagado'}
+                                            </button>
+                                            <button type="button" class="btn btn-xs btn-outline btn-billing-config" data-id="${b.id}" title="Configurar día de pago y monto">
+                                                ✏️ Configurar
+                                            </button>
+                                        </div>
+                                    </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+    }
+
     return '';
 }
 
 // ==========================================
 // Modales de Gestión de Superadmin
 // ==========================================
+function openBillingConfigModal(business, container) {
+    const currentBilling = business.billing || {};
+    const dayOfMonth = Number(currentBilling.dayOfMonth || 1);
+    const monthlyFee = Number(currentBilling.monthlyFee ?? 700);
+    const notes = currentBilling.notes || '';
+
+    const contentHtml = `
+        <form id="form-billing-config" class="cyber-form">
+            <div class="form-row grid-2">
+                <div class="form-group">
+                    <label for="bill-day"><span class="neon-arrow">◆</span> Día de Pago cada mes (1–31) *</label>
+                    <input type="number" id="bill-day" class="cyber-input" min="1" max="31" value="${dayOfMonth}" required>
+                </div>
+                <div class="form-group">
+                    <label for="bill-fee"><span class="neon-arrow">◆</span> Tarifa Mensual ($) *</label>
+                    <input type="number" id="bill-fee" class="cyber-input" min="0" step="50" value="${monthlyFee}" required>
+                </div>
+            </div>
+            <div class="form-group">
+                <label for="bill-notes"><span class="neon-arrow">◆</span> Notas / Acuerdo especial (Opcional)</label>
+                <input type="text" id="bill-notes" class="cyber-input" value="${escapeHTML(notes)}" placeholder="Ej. Descuento por 2 máquinas, cortesía, etc.">
+            </div>
+        </form>
+    `;
+
+    const footerHtml = `
+        <button type="button" class="btn btn-secondary" id="btn-cancel-bill">Cancelar</button>
+        <button type="button" class="btn btn-primary glow-red" id="btn-save-bill">💾 Guardar Configuración</button>
+    `;
+
+    const modalEl = modal.open({
+        title: `Cobro Mensual: ${business.name}`,
+        icon: '💸',
+        contentHtml,
+        footerHtml,
+        maxWidth: '480px'
+    });
+
+    modalEl.querySelector('#btn-cancel-bill').onclick = () => modal.close();
+    modalEl.querySelector('#btn-save-bill').onclick = async () => {
+        const newDay = Math.min(31, Math.max(1, parseInt(modalEl.querySelector('#bill-day').value, 10) || 1));
+        const newFee = Math.max(0, parseFloat(modalEl.querySelector('#bill-fee').value) || 0);
+        const newNotes = modalEl.querySelector('#bill-notes').value.trim();
+
+        try {
+            await tenantManager.updateBusiness(business.id, {
+                billing: {
+                    dayOfMonth: newDay,
+                    monthlyFee: newFee,
+                    notes: newNotes,
+                    paidPeriods: currentBilling.paidPeriods || {}
+                }
+            });
+            toast.success(`Configuración de cobro guardada para ${business.name} (Día ${newDay} • $${newFee}).`);
+            modal.close();
+            renderSuperadminView(container);
+        } catch (err) {
+            toast.error("No se pudo guardar la configuración de cobro.");
+        }
+    };
+}
 function openCabinetModal(cabinet = null, container) {
     const isEdit = !!cabinet;
 
