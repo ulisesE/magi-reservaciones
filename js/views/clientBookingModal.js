@@ -662,7 +662,7 @@ export function showReservationTicket(reservation) {
     const statusBadge = reservation.status === 'CONFIRMED'
         ? '<span class="badge badge-success">Confirmada</span>'
         : reservation.status === 'PENDING'
-        ? '<span class="badge badge-warning">En Revisión por Encargado</span>'
+        ? '<span class="badge badge-warning">Reservado 🔐</span>'
         : '<span class="badge badge-danger">Rechazada</span>';
 
     // Generar línea de anticipo para el texto de WhatsApp

@@ -82,7 +82,7 @@ export function renderDayView(container) {
 
                 <div class="grid-legend">
                     <span class="legend-item"><span class="legend-dot dot-available"></span> Libre</span>
-                    <span class="legend-item"><span class="legend-dot dot-pending"></span> Pendiente</span>
+                    <span class="legend-item"><span class="legend-dot dot-pending"></span> Reservado</span>
                     <span class="legend-item"><span class="legend-dot dot-confirmed"></span> Confirmada</span>
                     <span class="legend-item"><span class="legend-dot dot-maintenance"></span> Mantenimiento</span>
                 </div>
@@ -195,7 +195,7 @@ export function renderDayView(container) {
                                                         <td class="cell-slot ${statusClass}" 
                                                             data-res-id="${reservation.id}"
                                                             data-machine-name="${escapeHTML(machine.name)}"
-                                                            title="${escapeHTML(machine.name)} • ${reservation.startTime} a ${reservation.endTime} • ${escapeHTML(reservation.clientName)} (${isPending ? 'Pendiente' : 'Confirmada'})">
+                                                            title="${escapeHTML(machine.name)} • ${reservation.startTime} a ${reservation.endTime} • ${escapeHTML(reservation.clientName)} (${isPending ? 'Reservado' : 'Confirmada'})">
                                                             <div class="slot-content occupied-slot" title="Click para ver detalles o gestionar">
                                                                 <div class="slot-occupant">
                                                                     <span class="status-indicator-dot"></span>
@@ -203,7 +203,7 @@ export function renderDayView(container) {
                                                                 </div>
                                                                 <div class="slot-meta">
                                                                     <span class="slot-hours">${reservation.startTime} - ${reservation.endTime}</span>
-                                                                    <span class="slot-status-pill">${isPending ? 'Pendiente' : 'Reservado'}</span>
+                                                                    <span class="slot-status-pill">${isPending ? 'Reservado' : 'Confirmada'}</span>
                                                                 </div>
                                                             </div>
                                                         </td>
@@ -323,7 +323,7 @@ function openReservationDetailModal(reservation) {
                 </div>
                 <div class="detail-status">
                     <span class="badge ${reservation.status === 'CONFIRMED' ? 'badge-success' : 'badge-warning'}">
-                        ${reservation.status === 'CONFIRMED' ? 'CONFIRMADA' : 'PENDIENTE DE APROBACIÓN'}
+                        ${reservation.status === 'CONFIRMED' ? 'CONFIRMADA' : 'RESERVADO 🔐'}
                     </span>
                 </div>
             </div>

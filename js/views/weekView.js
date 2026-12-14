@@ -75,7 +75,7 @@ export function renderWeekView(container) {
                 <!-- Resumen rápido -->
                 <div class="week-kpis">
                     <span class="kpi-pill"><strong class="highlight-green">${totalConfirmed}</strong> Confirmadas</span>
-                    <span class="kpi-pill"><strong class="highlight-gold">${totalPending}</strong> Pendientes</span>
+                    <span class="kpi-pill"><strong class="highlight-gold">${totalPending}</strong> Reservados</span>
                 </div>
             </div>
 

@@ -394,7 +394,7 @@ export async function renderClientProfileView(container) {
                             const timeFormatted = `${format12Hour(r.startTime)} - ${format12Hour(r.endTime)}`;
                             
                             const isPast = isReservationPast(r.date, r.startTime);
-                            let statusBadge = '<span class="badge badge-warning">En Revisión</span>';
+                            let statusBadge = '<span class="badge badge-warning">Reservado 🔐</span>';
                             if (r.status === 'CONFIRMED') statusBadge = '<span class="badge badge-success">Confirmada</span>';
                             if (r.status === 'CANCELLED') statusBadge = '<span class="badge badge-danger">Cancelada</span>';
                             if (r.status === 'REJECTED') statusBadge = '<span class="badge badge-danger">Rechazada</span>';
