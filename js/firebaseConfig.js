@@ -1,7 +1,7 @@
 // js/firebaseConfig.js
 // Firebase SDKs v12.17.1 (Modular via CDN)
 import { initializeApp } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-app.js";
-import { getAnalytics } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-analytics.js";
+import { getAnalytics, logEvent as _logEvent, setUserProperties } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-analytics.js";
 import { 
     getAuth, 
     signInAnonymously, 
@@ -11,6 +11,9 @@ import {
     onAuthStateChanged 
 } from "https://www.gstatic.com/firebasejs/12.17.1/firebase-auth.js";
 import { 
+    initializeFirestore,
+    persistentLocalCache,
+    persistentMultipleTabManager,
     getFirestore, 
     collection, 
     addDoc, 
@@ -26,6 +29,7 @@ import {
     runTransaction,
     writeBatch,
     serverTimestamp,
+    increment,
     orderBy,
     limit,
     startAfter,
@@ -53,7 +57,15 @@ let isFirebaseAvailable = false;
 
 try {
     app = initializeApp(firebaseConfig);
-    db = getFirestore(app);
+    try {
+        db = initializeFirestore(app, {
+            localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+        });
+        console.log("💾 Firestore con caché persistente local (IndexedDB) activado");
+    } catch (cacheErr) {
+        db = getFirestore(app);
+        console.warn("⚠️ Fallback a Firestore sin caché persistente:", cacheErr?.message || cacheErr);
+    }
     auth = getAuth(app);
     try {
         analytics = getAnalytics(app);
@@ -240,11 +252,19 @@ if (typeof window !== 'undefined') {
     window.__resetFirestoreReads = () => { totalSessionReads = 0; notifyReadCount(); };
 }
 
+export function trackEvent(eventName, params = {}) {
+    if (!analytics) return;
+    try {
+        _logEvent(analytics, eventName, params);
+    } catch (e) {}
+}
+
 export { 
     app, 
     db, 
     auth,
     analytics,
+    setUserProperties,
     isFirebaseAvailable,
     signInAnonymously,
     signInWithEmailAndPassword,
@@ -262,6 +282,7 @@ export {
     runTransaction,
     writeBatch,
     serverTimestamp,
+    increment,
     orderBy,
     limit,
     startAfter

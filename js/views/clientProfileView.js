@@ -22,7 +22,6 @@ import {
     markQuotaExhausted 
 } from '../firebaseConfig.js';
 import { loyaltyManager, TIERS } from '../core/loyaltyManager.js';
-import { accountManager } from '../core/accountManager.js';
 import { escapeHTML } from '../core/securityUtils.js';
 
 const AVATAR_OPTIONS = ['🕺', '💃', '🕹️', '⚡', '🎧', '🔥', '🚀', '👑', '🎯', '🌟', '👾', '👟'];
@@ -151,9 +150,6 @@ export async function renderClientProfileView(container) {
         ? Number(bizLoyalty.points)
         : (isVisitsMode ? totalVisits : 0);
 
-    // Cargar estado de cuenta y consumos del jugador (Fase 2)
-    const myAccount = await accountManager.getPlayerAccount(activeBusinessId, currentUser.id);
-    const myTransactions = myAccount.transactions || [];
     const currencySymbol = business?.currencySymbol || '$';
 
     const valueForTier = isVisitsMode ? totalVisits : availablePoints;
@@ -311,11 +307,6 @@ export async function renderClientProfileView(container) {
                                 <strong style="font-size:1.3rem; color:#ffffff; display:block;">${totalHours}h</strong>
                                 <small style="font-size:0.65rem; color:var(--text-secondary); display:block; margin-top:1px;">Reservas</small>
                             </div>
-                            <div class="profile-kpi-btn" id="btn-profile-pvp-stat" role="button" tabindex="0" title="Ver Arena Versus" style="background:var(--bg-dark-700); padding:10px 16px; border-radius:var(--radius-sm); border:1px solid rgba(255,0,85,0.3); text-align:center; min-width:105px;">
-                                <span style="font-size:0.75rem; color:var(--color-neon-pink); display:block; font-weight:bold;">⚔️ Récord PVP</span>
-                                <strong style="font-size:1.3rem; color:#ffffff; display:block;">${currentUser.versusStats?.wins || 0}V - ${currentUser.versusStats?.losses || 0}D</strong>
-                                <small style="font-size:0.65rem; color:var(--text-secondary); display:block; margin-top:1px;">Retas</small>
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -326,17 +317,11 @@ export async function renderClientProfileView(container) {
                 <button class="btn btn-sm btn-profile-tab active" data-tab="tab-my-bookings" style="flex:1; max-width:220px;">
                     <span>🎟️ Mis Reservaciones (${myReservations.length})</span>
                 </button>
-                <button class="btn btn-sm btn-outline btn-profile-tab" data-tab="tab-my-account" style="flex:1; max-width:240px; color:var(--piu-cyan);">
-                    <span>💳 Mi Cuenta y Consumos</span>
-                </button>
                 ${business.loyaltyEnabled ? `
                     <button class="btn btn-sm btn-outline btn-profile-tab" data-tab="tab-loyalty-rewards" style="flex:1; max-width:220px; color:var(--color-neon-lime);">
                         <span>🎁 Lealtad y Premios</span>
                     </button>
                 ` : ''}
-                <button class="btn btn-sm btn-outline" id="btn-profile-versus" style="flex:1; max-width:180px; border-color:var(--color-neon-pink); color:var(--color-neon-pink); font-weight:bold;" title="Ir a la Arena Versus y Retas">
-                    <span>⚔️ Arena Versus</span>
-                </button>
                 <button class="btn btn-sm btn-outline btn-profile-tab" data-tab="tab-edit-profile" style="flex:1; max-width:200px;">
                     <span>⚙️ Administrar Perfil</span>
                 </button>
@@ -475,120 +460,6 @@ export async function renderClientProfileView(container) {
                         }).join('')}
                     </div>
                 `}
-            </div>
-
-            <!-- Contenido Pestaña: Mi Cuenta y Consumos (Fase 2) -->
-            <div id="tab-my-account" class="profile-tab-section animate-fade-in hidden">
-                <div style="display:flex; flex-direction:column; gap:20px;">
-                    <!-- Balance Hero Card -->
-                    <div class="account-balance-hero ${myAccount.netDebt > 0 ? 'has-debt' : (myAccount.creditBalance > 0 ? 'has-credit' : '')}">
-                        <div>
-                            <span style="font-size:0.8rem; text-transform:uppercase; letter-spacing:1px; color:rgba(255,255,255,0.7); font-weight:800; display:block;">
-                                ${myAccount.netDebt > 0 ? '⚠️ SALDO PENDIENTE DE PAGO EN SALA' : (myAccount.creditBalance > 0 ? '🟢 SALDO A FAVOR DISPONIBLE' : '✅ CUENTA AL CORRIENTE')}
-                            </span>
-                            <div class="balance-amount-display ${myAccount.netDebt > 0 ? 'debt' : (myAccount.creditBalance > 0 ? 'credit' : 'clean')}">
-                                ${myAccount.netDebt > 0 ? `- ${currencySymbol}${myAccount.netDebt.toFixed(2)}` : (myAccount.creditBalance > 0 ? `+ ${currencySymbol}${myAccount.creditBalance.toFixed(2)}` : `${currencySymbol}0.00`)}
-                            </div>
-                            <small style="font-size:0.75rem; color:rgba(255,255,255,0.6);">
-                                Estado de cuenta en: <strong>${escapeHTML(business?.name || 'la Sucursal')}</strong>
-                            </small>
-                        </div>
-
-                        <div style="display:flex; gap:16px; flex-wrap:wrap; text-align:right;">
-                            <div style="background:rgba(0,0,0,0.3); padding:10px 14px; border-radius:var(--radius-sm); border:1px solid rgba(255,255,255,0.08);">
-                                <span style="font-size:0.72rem; color:var(--text-muted); display:block;">Total Consumido</span>
-                                <strong style="font-size:1.15rem; color:#ffffff;">${currencySymbol}${myAccount.totalConsumed.toFixed(2)}</strong>
-                            </div>
-                            <div style="background:rgba(0,0,0,0.3); padding:10px 14px; border-radius:var(--radius-sm); border:1px solid rgba(255,255,255,0.08);">
-                                <span style="font-size:0.72rem; color:var(--text-muted); display:block;">Total Pagado / Abonado</span>
-                                <strong style="font-size:1.15rem; color:var(--color-neon-lime);">${currencySymbol}${myAccount.totalAbonos.toFixed(2)}</strong>
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Desglose por Categorías -->
-                    <div class="settings-card" style="padding:18px;">
-                        <h4 style="margin:0 0 14px 0; color:#fff; font-size:1rem; display:flex; align-items:center; gap:6px;">
-                            <span>📊 Resumen de Consumo por Categoría</span>
-                        </h4>
-                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px;">
-                            ${Object.values(myAccount.breakdownByType || {}).map(b => `
-                                <div style="background:var(--bg-dark-700); padding:10px; border-radius:var(--radius-sm); border:1px solid rgba(255,255,255,0.05); text-align:center;">
-                                    <div style="font-size:1.4rem; margin-bottom:2px;">${b.icon}</div>
-                                    <div style="font-size:0.75rem; color:var(--text-muted); font-weight:700;">${escapeHTML(b.label)}</div>
-                                    <strong style="font-size:0.95rem; color:var(--color-chartreuse); display:block; margin-top:2px;">${currencySymbol}${b.total.toFixed(2)}</strong>
-                                    <small style="font-size:0.68rem; color:var(--text-secondary);">${b.count} item(s)</small>
-                                </div>
-                            `).join('')}
-                        </div>
-                    </div>
-
-                    <!-- Historial Cronológico de Movimientos -->
-                    <div class="settings-card" style="padding:18px;">
-                        <h4 style="margin:0 0 14px 0; color:#fff; font-size:1.05rem; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
-                            <span>📜 Historial Cronológico de Consumos y Movimientos</span>
-                            <span class="badge badge-dark" style="font-size:0.75rem;">${myTransactions.length} registros</span>
-                        </h4>
-
-                        <div class="account-movements-container" style="padding:4px; max-height:400px; overflow-y:auto;">
-                            ${myTransactions.length === 0 ? `
-                                <div style="text-align:center; padding:32px 10px; color:var(--text-muted);">
-                                    <div style="font-size:2.2rem; margin-bottom:8px;">🛍️</div>
-                                    <p style="margin:0; font-size:0.9rem;">No tienes consumos ni abonos registrados aún en esta sucursal.</p>
-                                    <small style="color:var(--text-secondary); display:block; margin-top:4px;">Los consumos registrados en caja (bebidas, snacks, fichas, inscripciones) aparecerán aquí.</small>
-                                </div>
-                            ` : myTransactions.map(t => {
-                                const isAbono = t.type === 'ABONO' || t.type === 'PAGO';
-                                const isPending = t.paymentStatus === 'PENDING';
-                                const isCancelled = t.status === 'CANCELLED';
-                                const typeMeta = accountManager.getTypeById(t.itemType);
-                                const dateFormatted = new Date(t.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-
-                                let statusClass = 'is-paid';
-                                if (isCancelled) statusClass = 'is-cancelled';
-                                else if (isAbono) statusClass = 'is-abono';
-                                else if (isPending) statusClass = 'is-pending';
-
-                                return `
-                                    <div class="movement-item-card ${statusClass}">
-                                        <div style="display:flex; align-items:center; gap:10px; flex:1;">
-                                            <div style="font-size:1.6rem; min-width:32px; text-align:center;">
-                                                ${isAbono ? '💵' : typeMeta.icon}
-                                            </div>
-                                            <div>
-                                                <div style="font-weight:bold; color:#fff; font-size:0.92rem; display:flex; align-items:center; gap:6px;">
-                                                    <span>${escapeHTML(t.concept || 'Consumo')}</span>
-                                                    ${!isAbono ? `<span class="badge badge-dark" style="font-size:0.68rem;">x${t.quantity || 1}</span>` : ''}
-                                                </div>
-                                                <div style="font-size:0.75rem; color:var(--text-muted); margin-top:2px;">
-                                                    <span>${dateFormatted}</span>
-                                                    ${t.notes ? ` • <em style="color:var(--piu-cyan);">"${escapeHTML(t.notes)}"</em>` : ''}
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div style="text-align:right; display:flex; flex-direction:column; align-items:flex-end; gap:4px;">
-                                            <strong style="font-size:1.05rem; font-family:var(--font-heading); color:${isCancelled ? 'var(--text-muted)' : (isAbono ? 'var(--color-neon-lime)' : (isPending ? '#FF5252' : '#fff'))};">
-                                                ${isAbono ? `+${currencySymbol}${Number(t.totalAmount).toFixed(2)}` : `${currencySymbol}${Number(t.totalAmount).toFixed(2)}`}
-                                            </strong>
-                                            <div>
-                                                ${isCancelled ? `
-                                                    <span class="badge badge-danger" style="font-size:0.65rem;">CANCELADO</span>
-                                                ` : (isAbono ? `
-                                                    <span class="badge badge-success" style="font-size:0.65rem;">ABONADO</span>
-                                                ` : (isPending ? `
-                                                    <span class="badge badge-danger" style="font-size:0.65rem;">PENDIENTE DE PAGO</span>
-                                                ` : `
-                                                    <span class="badge badge-dark" style="font-size:0.65rem; color:var(--color-chartreuse); border-color:var(--color-chartreuse);">PAGADO</span>
-                                                `))}
-                                            </div>
-                                        </div>
-                                    </div>
-                                `;
-                            }).join('')}
-                        </div>
-                    </div>
-                </div>
             </div>
 
             <!-- Contenido Pestaña 2: Lealtad y Premios -->
@@ -878,19 +749,8 @@ export async function renderClientProfileView(container) {
     container.querySelector('#btn-kpi-visits')?.addEventListener('click', () => {
         if (business.loyaltyEnabled) switchTab('tab-loyalty-rewards');
     });
-    container.querySelector('#btn-kpi-account')?.addEventListener('click', () => {
-        switchTab('tab-my-account');
-    });
     container.querySelector('#btn-kpi-hours')?.addEventListener('click', () => {
         switchTab('tab-my-bookings');
-    });
-
-    // Evento para ir a Arena Versus
-    container.querySelector('#btn-profile-pvp-stat')?.addEventListener('click', () => {
-        store.setCurrentView('VERSUS');
-    });
-    container.querySelector('#btn-profile-versus')?.addEventListener('click', () => {
-        store.setCurrentView('VERSUS');
     });
 
     // Selector de avatar

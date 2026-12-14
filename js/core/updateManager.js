@@ -1,8 +1,8 @@
 // js/core/updateManager.js
-// Gestor Centralizado de Actualizaciones Forzadas y Control de Versión PWA — RevelVO Play (v1.9.9)
+// Gestor Centralizado de Actualizaciones Nocturnas y Bajo Demanda PWA — RevelVO Play (v1.9.10)
 import { toast } from '../components/toast.js';
 
-export const CURRENT_APP_VERSION = '1.9.9';
+export const CURRENT_APP_VERSION = '1.9.10';
 
 class UpdateManager {
     constructor() {
@@ -200,7 +200,15 @@ class UpdateManager {
 
             if (isNewer) {
                 this.pendingUpdate = data;
-                this.showUpdateBanner(data);
+                const hour = new Date().getHours();
+                const isNightWindow = hour >= 0 && hour < 6;
+                const hasOpenModal = !!document.querySelector('.modal-overlay.open, .modal-backdrop.active');
+                if (isNightWindow && !isManual && !hasOpenModal && !isRecentReload) {
+                    console.log(`🌙 [UpdateManager] Ventana nocturna detectada (${hour}h). Aplicando v${serverVersion} automáticamente...`);
+                    this.applyUpdate(data);
+                } else {
+                    this.showUpdateBanner(data);
+                }
             } else if (this.swRegistration && this.swRegistration.waiting && !isRecentReload) {
                 // Solo si hay un SW esperando y NO venimos de una recarga reciente
                 this.showUpdateBanner({

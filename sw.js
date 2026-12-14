@@ -1,5 +1,5 @@
-// Service Worker PWA & Notificaciones — RevelVO Play (v1.9.9)
-const CACHE_NAME = 'revelvo-play-pwa-v1.9.9';
+// Service Worker PWA & Notificaciones — RevelVO Play (v1.9.10)
+const CACHE_NAME = 'revelvo-play-pwa-v1.9.10';
 
 const PRECACHE_ASSETS = [
     '/',
@@ -8,6 +8,11 @@ const PRECACHE_ASSETS = [
     '/css/styles.css',
     '/css/components.css',
     '/css/views.css',
+    '/js/app.js',
+    '/js/firebaseConfig.js',
+    '/js/core/store.js',
+    '/js/core/tenantManager.js',
+    '/js/core/authManager.js',
     '/icons/logo.png',
     '/icons/favicon-64.png',
     '/icons/favicon-32.png',

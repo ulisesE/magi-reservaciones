@@ -1,7 +1,7 @@
 {
-  "version": "1.9.9",
-  "buildTime": 1791800000000,
-  "releaseDate": "2026-10-12",
-  "releaseNotes": "Optimización integral de consumo Firestore: Suscripción reactiva exclusiva al mes en curso, blindaje contra lecturas de históricos antiguos y fast-path de conflictos en memoria.",
+  "version": "1.9.10",
+  "buildTime": 1797285600000,
+  "releaseDate": "2026-12-14",
+  "releaseNotes": "Limpieza modular (retiro de Retas y Cuenta Fácil), caché persistente Firestore, Analytics de módulos, sincronización incremental de jugadores, aislamiento por sucursal, fix de navegador mensual y actualizaciones PWA nocturnas/bajo demanda.",
   "forceUpdate": false
 }

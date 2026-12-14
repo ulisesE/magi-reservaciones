@@ -4,15 +4,6 @@ import { tenantManager } from './tenantManager.js';
 
 export const STAFF_MODULES = [
     {
-        id: 'ACCOUNTS',
-        viewId: 'ACCOUNTS',
-        title: 'Cuenta Fácil',
-        icon: '💳',
-        description: 'Caja rápida, cuentas por cobrar, fiados y abonos',
-        defaultPinned: true,
-        requiresSuperAdmin: false
-    },
-    {
         id: 'CLIENTS',
         viewId: 'CLIENTS',
         title: 'Jugadores',

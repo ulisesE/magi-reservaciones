@@ -15,19 +15,16 @@ import { renderMachinesView } from './views/machinesView.js';
 import { renderRequestsView } from './views/requestsView.js';
 import { renderClientsView } from './views/clientsView.js';
 import { renderCatalogsManagementView } from './views/catalogsManagementView.js';
-import { renderAccountsView } from './views/accountsView.js';
 import { renderBusinessView } from './views/businessView.js';
 import { renderSuperadminView } from './views/superadminView.js';
 import { renderClientProfileView } from './views/clientProfileView.js';
 import { renderTenantAnalyticsView } from './views/tenantAnalyticsView.js';
-import { renderVersusView } from './views/versusView.js';
 import { renderDownloadAppView } from './views/downloadAppView.js';
 import { notificationManager } from './core/notificationManager.js';
 import { pwaManager } from './core/pwaManager.js';
 import { openChangelogModal } from './components/changelogModal.js';
 import { updateManager, CURRENT_APP_VERSION } from './core/updateManager.js';
 import { isFirebaseAvailable, isQuotaExhausted, canMakeFirestoreRead, onReadCountChange, getTotalSessionReads } from './firebaseConfig.js';
-import './core/financialTests.js';
 
 class App {
     constructor() {
@@ -251,9 +248,6 @@ class App {
                 case 'REQUESTS':
                     renderRequestsView(this.mainContent);
                     break;
-                case 'ACCOUNTS':
-                    renderAccountsView(this.mainContent);
-                    break;
                 case 'CLIENTS':
                     renderClientsView(this.mainContent);
                     break;
@@ -268,9 +262,6 @@ class App {
                     break;
                 case 'MY_PROFILE':
                     renderClientProfileView(this.mainContent);
-                    break;
-                case 'VERSUS':
-                    renderVersusView(this.mainContent);
                     break;
                 case 'DOWNLOAD':
                 case 'INSTALL':

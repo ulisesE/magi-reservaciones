@@ -27,6 +27,8 @@ import { formatDateKey, isOverlapping, getBusinessHoursForDate, calculateBooking
 import { loyaltyManager } from './loyaltyManager.js';
 import { auditLogger, AUDIT_ACTIONS } from './auditLogger.js';
 import { handleAppError, assertFinancialOnline } from './errorHandler.js';
+import { trackModuleView } from './analyticsTracker.js';
+import { notificationManager } from './notificationManager.js';
 
 function findReservationConflict(reservations, machineId, date, startTime, endTime, excludeReservationId = null) {
     const business = tenantManager.getActiveBusiness();
@@ -420,6 +422,12 @@ class Store {
         const bizId = this.currentBusiness.id;
 
         this.detachAllListeners();
+        this.reservations = [];
+        this.pendingReservations = [];
+        this.currentSubscriptionRange = null;
+        this._trayCache = null;
+        this._trayLoadPromise = null;
+        this._trayLoadBizId = null;
 
         let loadedMachines = [];
         let loadedReservations = [];
@@ -500,6 +508,7 @@ class Store {
                         pendingList.push({ id: docSnap.id, ...docSnap.data() });
                     });
                     this.pendingReservations = pendingList;
+                    notificationManager.handleStaffPendingUpdate(pendingList, bizId);
                     this.notify();
                 }, (error) => {
                     if (error?.code === 'resource-exhausted') markQuotaExhausted();
@@ -771,13 +780,14 @@ class Store {
     }
 
     getReservations(filter = {}) {
+        const activeBizId = this.currentBusiness?.id;
         const all = [...this.reservations];
         if (this.pendingReservations && this.pendingReservations.length > 0) {
             this.pendingReservations.forEach(p => {
                 if (!all.some(r => r.id === p.id)) all.push(p);
             });
         }
-        let result = all;
+        let result = activeBizId ? all.filter(r => r.businessId === activeBizId) : all;
         if (filter.date) result = result.filter(r => r.date === filter.date);
         if (filter.machineId) result = result.filter(r => r.machineId === filter.machineId);
         if (filter.status) result = result.filter(r => r.status === filter.status);
@@ -1634,15 +1644,6 @@ class Store {
             this.saveLocalReservations(this.currentBusiness.id, this.reservations);
         }
 
-        if (res.isVersusMatch && res.challengeId) {
-            try {
-                const { challengeManager } = await import('./challengeManager.js');
-                await challengeManager.handleReservationRejectedOrCancelled(res.challengeId, reason || 'Rechazada por encargado');
-            } catch (e) {
-                console.warn("Error notificando rechazo a challengeManager:", e);
-            }
-        }
-
         this.notify();
         return res;
     }
@@ -1969,15 +1970,6 @@ class Store {
             this.saveLocalReservations(this.currentBusiness.id, this.reservations);
         }
 
-        if (res.isVersusMatch && res.challengeId) {
-            try {
-                const { challengeManager } = await import('./challengeManager.js');
-                await challengeManager.handleReservationRejectedOrCancelled(res.challengeId, reason || 'Eliminada por encargado');
-            } catch (e) {
-                console.warn("Error notificando cancelación a challengeManager:", e);
-            }
-        }
-
         this.notify();
         return true;
     }
@@ -2193,6 +2185,10 @@ class Store {
 
     setCurrentView(view) {
         this.currentView = view;
+        trackModuleView(view, {
+            businessId: this.currentBusiness?.id || 'global',
+            role: authManager.getCurrentUser()?.role || 'GUEST'
+        });
         this.notify();
     }
 

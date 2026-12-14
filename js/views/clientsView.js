@@ -22,8 +22,6 @@ import {
 import { modal } from '../components/modal.js';
 import { toast } from '../components/toast.js';
 import { loyaltyManager } from '../core/loyaltyManager.js';
-import { accountManager } from '../core/accountManager.js';
-import { openStatementModal, openQuickSaleModal, openPaymentModal as openAccountsPaymentModal } from './accountsView.js';
 import { tenantManager } from '../core/tenantManager.js';
 import { escapeHTML, hashPin } from '../core/securityUtils.js';
 
@@ -71,30 +69,52 @@ class ClientDirectoryManager {
                 }
             }
             
-            // 2. SEGUNDO: Solo si no hay datos en memoria/local Y la cuota lo permite, consultar Firestore
-            if (loaded.length === 0 && canMakeFirestoreRead()) {
+            // 2. SEGUNDO: Sincronización incremental (solo nuevos/actualizados) o carga inicial si no hay caché
+            if (canMakeFirestoreRead()) {
+                const LAST_SYNC_KEY = 'piu_players_last_sync_at_v1';
+                const lastSyncAt = localStorage.getItem(LAST_SYNC_KEY);
+                const nowIso = new Date().toISOString();
+
+                const mapPlayerDoc = (d) => {
+                    const data = d.data();
+                    return {
+                        id: d.id,
+                        name: data.name || data.displayName || data.clientName || data.username || 'Jugador',
+                        username: data.username || data.gamerTag || (data.name ? data.name.toLowerCase().replace(/\s+/g, '_') : ''),
+                        piuGameId: data.piuGameId || data.piuId || '',
+                        phone: data.phone || data.clientPhone || data.tel || '',
+                        email: data.email || data.clientEmail || '',
+                        authUid: data.authUid || (d.id.length > 20 && !d.id.startsWith('usr_') && !d.id.startsWith('p_') ? d.id : null),
+                        pinHash: data.pinHash || null,
+                        avatar: data.avatar || '🕺',
+                        skillLevel: data.skillLevel || data.level || 'Liga C',
+                        preferredMode: data.preferredMode || 'Single / Double',
+                        notes: data.notes || '',
+                        loyalty: data.loyalty || {},
+                        role: data.role || 'CLIENT',
+                        ...data
+                    };
+                };
+
                 try {
-                    const snap = await getDocs(collection(db, COLLECTIONS.PLAYERS));
-                    for (const d of snap.docs) {
-                        const data = d.data();
-                        loaded.push({
-                            id: d.id,
-                            name: data.name || data.displayName || data.clientName || data.username || 'Jugador',
-                            username: data.username || data.gamerTag || (data.name ? data.name.toLowerCase().replace(/\s+/g, '_') : ''),
-                            piuGameId: data.piuGameId || data.piuId || '',
-                            phone: data.phone || data.clientPhone || data.tel || '',
-                            email: data.email || data.clientEmail || '',
-                            authUid: data.authUid || (d.id.length > 20 && !d.id.startsWith('usr_') && !d.id.startsWith('p_') ? d.id : null),
-                            pinHash: data.pinHash || null,
-                            avatar: data.avatar || '🕺',
-                            skillLevel: data.skillLevel || data.level || 'Liga C',
-                            preferredMode: data.preferredMode || 'Single / Double',
-                            notes: data.notes || '',
-                            loyalty: data.loyalty || {},
-                            accounts: data.accounts || {},
-                            role: data.role || 'CLIENT',
-                            ...data
-                        });
+                    if (loaded.length === 0 || forceRefresh || !lastSyncAt) {
+                        const snap = await getDocs(collection(db, COLLECTIONS.PLAYERS));
+                        loaded = snap.docs.map(mapPlayerDoc);
+                        localStorage.setItem(LAST_SYNC_KEY, nowIso);
+                    } else {
+                        // Solo traer jugadores creados/modificados desde la última sincronización (cooldown 45s)
+                        const lastCheckMs = this._lastIncrementalCheckMs || 0;
+                        if (Date.now() - lastCheckMs > 45000) {
+                            this._lastIncrementalCheckMs = Date.now();
+                            const incQ = query(collection(db, COLLECTIONS.PLAYERS), where('updatedAt', '>', lastSyncAt));
+                            const incSnap = await getDocs(incQ);
+                            if (!incSnap.empty) {
+                                const byId = new Map(loaded.map(c => [c.id, c]));
+                                incSnap.docs.forEach(d => byId.set(d.id, mapPlayerDoc(d)));
+                                loaded = Array.from(byId.values());
+                            }
+                            localStorage.setItem(LAST_SYNC_KEY, nowIso);
+                        }
                     }
                 } catch (e) {
                     if (e?.code === 'resource-exhausted') markQuotaExhausted();
@@ -370,9 +390,6 @@ export async function renderClientsView(container, queryVal = '') {
                     const valueForTier = isVisitsMode ? totalVisits : availablePoints;
                     const tier = loyaltyManager.calculateTier(valueForTier, activeMode, business);
 
-                    const acct = (c.accounts && activeBusinessId && c.accounts[activeBusinessId]) ? c.accounts[activeBusinessId] : null;
-                    const netDebt = acct ? (acct.netDebt || 0) : 0;
-                    const credit = acct ? (acct.creditBalance || 0) : 0;
                     const isBlockedInBiz = tenantManager.isClientBlocked(business, c);
 
                     return `
@@ -405,14 +422,8 @@ export async function renderClientsView(container, queryVal = '') {
                                 ` : ''}
                             </div>
 
-                            <!-- HUD de Métricas Clave (3 Columnas) -->
+                            <!-- HUD de Métricas Clave -->
                             <div class="gamer-hud-grid">
-                                <div class="gamer-hud-cell">
-                                    <span class="gamer-hud-label">💳 Saldo</span>
-                                    <span class="gamer-hud-value ${netDebt > 0 && credit > 0 ? '' : (netDebt > 0 ? 'has-debt' : (credit > 0 ? 'has-credit' : ''))}" style="${netDebt > 0 && credit > 0 ? 'color:var(--color-neon-gold); font-size:0.75rem;' : ''}" title="${netDebt > 0 && credit > 0 ? `Deuda fiada: $${netDebt.toFixed(2)} | Saldo a favor: $${credit.toFixed(2)}` : ''}">
-                                        ${netDebt > 0 && credit > 0 ? `-$${netDebt.toFixed(2)} / +$${credit.toFixed(2)}` : (netDebt > 0 ? `-$${netDebt.toFixed(2)}` : (credit > 0 ? `+$${credit.toFixed(2)}` : `$0.00`))}
-                                    </span>
-                                </div>
                                 <div class="gamer-hud-cell">
                                     <span class="gamer-hud-label">🎁 Lealtad</span>
                                     <span class="gamer-hud-value" style="color:var(--color-neon-lime);">
@@ -442,13 +453,6 @@ export async function renderClientsView(container, queryVal = '') {
                                     "${escapeHTML(c.notes)}"
                                 </div>
                             ` : ''}
-
-                            <!-- Fila Principal de Acciones (Cuenta del Jugador) -->
-                            <div class="gamer-action-row">
-                                <button class="btn btn-outline btn-xs btn-open-account" data-id="${escapeHTML(c.id)}" style="border-color:var(--piu-cyan); color:var(--piu-cyan); font-weight:700; padding:8px 12px; font-size:0.82rem; width:100%; display:flex; align-items:center; justify-content:center; gap:6px;" title="Ver estado de cuenta, historial y abonos">
-                                    <span>💳 Estado de Cuenta</span>
-                                </button>
-                            </div>
 
                             <!-- Barra de Herramientas de Gestión -->
                             <div class="gamer-toolbar-row">
@@ -723,19 +727,6 @@ export async function renderClientsView(container, queryVal = '') {
             const id = btn.dataset.id;
             const client = allClients.find(c => c.id === id);
             if (client) openClientRedemptionsModal(client, business.id, container);
-        });
-    });
-
-    // Evento de Cuenta de Jugador (Integrado con Cuenta Fácil)
-    container.querySelectorAll('.btn-open-account').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const id = btn.dataset.id;
-            const client = allClients.find(c => c.id === id);
-            if (client && business) {
-                openStatementModal(business, client.id, container, () => {
-                    renderClientsView(container, currentClientsSearchQuery);
-                });
-            }
         });
     });
 
@@ -1226,26 +1217,4 @@ async function openClientRedemptionsModal(client, businessId, mainContainer) {
             }
         };
     });
-}
-
-/**
- * ============================================================================
- * PUENTE DE CUENTA FÁCIL: DELEGACIÓN DIRECTA Y UNIFICADA (FASE 3)
- * Toda la gestión de POS, ventas, fiados, cobros y estados de cuenta está
- * centralizada en accountsView.js para garantizar transacciones atómicas
- * ============================================================================
- */
-export async function openPlayerAccountModal(client, business, mainContainer = null, onSavedCallback = null) {
-    const playerId = client?.id || client;
-    return openStatementModal(business, playerId, mainContainer, onSavedCallback);
-}
-
-export async function openQuickConsumptionModal(client, business, mainContainer = null, onSavedCallback = null) {
-    const playerId = client?.id || client;
-    return openQuickSaleModal(business, playerId, mainContainer, onSavedCallback);
-}
-
-export async function openPaymentModal(client, business, mainContainer = null, onSavedCallback = null) {
-    const playerId = client?.id || client;
-    return openAccountsPaymentModal(business, playerId, mainContainer, onSavedCallback);
 }

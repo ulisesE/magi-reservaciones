@@ -286,13 +286,6 @@ export function renderHeader(container) {
                             </button>
                         ` : ''}
 
-                        ${showVersus ? `
-                            <button class="nav-tab ${currentView === 'VERSUS' ? 'active' : ''}" data-view="VERSUS" title="Arena Versus y Retas PVP">
-                                <span class="tab-icon">⚔️</span>
-                                <span class="tab-text">Retas</span>
-                            </button>
-                        ` : ''}
-
                         ${(currentUser && showMyProfile) ? `
                             <button class="nav-tab ${currentView === 'MY_PROFILE' ? 'active' : ''}" data-view="MY_PROFILE">
                                 <span class="tab-icon">👤</span>

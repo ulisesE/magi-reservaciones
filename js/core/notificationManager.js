@@ -1,4 +1,4 @@
-import { isFirebaseAvailable, db, COLLECTIONS, collection, query, where, onSnapshot, canMakeFirestoreRead, markQuotaExhausted } from '../firebaseConfig.js';
+import { isFirebaseAvailable, db, COLLECTIONS, collection, query, where, limit, onSnapshot, canMakeFirestoreRead, markQuotaExhausted } from '../firebaseConfig.js';
 import { toast } from '../components/toast.js';
 import { updateManager } from './updateManager.js';
 
@@ -253,90 +253,13 @@ class NotificationManager {
             // A. NOTIFICACIONES PARA JUGADORES (CLIENT)
             // =========================================================================
             if (isClient && currentUser.id) {
-                // 1. Retos donde soy el retado (opponent)
-                const qIncomingChallenges = query(
-                    collection(db, COLLECTIONS.CHALLENGES),
-                    where("opponent.id", "==", currentUser.id)
-                );
-
-                const unsubIncoming = onSnapshot(qIncomingChallenges, (snapshot) => {
-                    snapshot.docChanges().forEach((change) => {
-                        const chal = { id: change.doc.id, ...change.doc.data() };
-                        
-                        if (change.type === 'added') {
-                            if (this.hasInitializedSnapshot && !this.knownChallengeIds.has(chal.id)) {
-                                if (chal.status === 'PENDING' && chal.turn === currentUser.id) {
-                                    this.notifyChallengeReceived({
-                                        challengerName: chal.challenger.name,
-                                        league: chal.challenger.league,
-                                        date: chal.schedule.date,
-                                        startTime: chal.schedule.startTime,
-                                        businessName: chal.location.businessName || chal.location.externalName,
-                                        challengeId: chal.id
-                                    });
-                                }
-                            }
-                            this.knownChallengeIds.add(chal.id);
-                        } else if (change.type === 'modified') {
-                            if (chal.status === 'COUNTER_OFFERED' && chal.turn === currentUser.id) {
-                                this.sendNotification({
-                                    title: `🔄 Contrapropuesta de ${chal.challenger.name}`,
-                                    body: `Ha propuesto un nuevo horario: ${chal.schedule.date} a las ${chal.schedule.startTime} en ${chal.location.businessName || chal.location.externalName}.`,
-                                    tag: `challenge-counter-${chal.id}`,
-                                    url: `/?view=VERSUS&challenge=${chal.id}`
-                                });
-                            }
-                        }
-                    });
-                }, (err) => {
-                    console.warn("ℹ️ Escuchador de retos entrantes:", err.message);
-                });
-                this.realtimeUnsubscribers.push(unsubIncoming);
-
-                // 2. Retos donde soy el retador (challenger) y el rival aceptó o contrapropuso
-                const qOutgoingChallenges = query(
-                    collection(db, COLLECTIONS.CHALLENGES),
-                    where("challenger.id", "==", currentUser.id)
-                );
-
-                const unsubOutgoing = onSnapshot(qOutgoingChallenges, (snapshot) => {
-                    snapshot.docChanges().forEach((change) => {
-                        const chal = { id: change.doc.id, ...change.doc.data() };
-                        if (change.type === 'modified' && this.hasInitializedSnapshot) {
-                            if (chal.status === 'ACCEPTED') {
-                                this.notifyChallengeAccepted({
-                                    opponentName: chal.opponent.name,
-                                    date: chal.schedule.date,
-                                    startTime: chal.schedule.startTime,
-                                    businessName: chal.location.businessName || chal.location.externalName,
-                                    challengeId: chal.id
-                                });
-                            } else if (chal.status === 'COUNTER_OFFERED' && chal.turn === currentUser.id) {
-                                this.sendNotification({
-                                    title: `🔄 Contrapropuesta de ${chal.opponent.name}`,
-                                    body: `Ha propuesto un nuevo horario: ${chal.schedule.date} a las ${chal.schedule.startTime} en ${chal.location.businessName || chal.location.externalName}.`,
-                                    tag: `challenge-counter-${chal.id}`,
-                                    url: `/?view=VERSUS&challenge=${chal.id}`
-                                });
-                            } else if (chal.status === 'REJECTED') {
-                                this.sendNotification({
-                                    title: `❌ Reto Declinado`,
-                                    body: `${chal.opponent.name} no pudo aceptar el reto para el ${chal.schedule.date}.`,
-                                    tag: `challenge-rejected-${chal.id}`,
-                                    url: `/?view=VERSUS`
-                                });
-                            }
-                        }
-                    });
-                }, (err) => {
-                    console.warn("ℹ️ Escuchador de retos salientes:", err.message);
-                });
-                this.realtimeUnsubscribers.push(unsubOutgoing);
-
-                // 3. Reservaciones propias del cliente
+                const todayStr = new Date().toISOString().slice(0, 10);
+                // Reservaciones propias del cliente (limitadas a las próximas/recientes para ahorrar lecturas)
                 const qReservations = query(
                     collection(db, COLLECTIONS.RESERVATIONS),
-                    where("clientId", "==", currentUser.id)
+                    where("clientId", "==", currentUser.id),
+                    where("date", ">=", todayStr),
+                    limit(25)
                 );
 
                 const unsubReservations = onSnapshot(qReservations, (snapshot) => {
@@ -363,49 +286,8 @@ class NotificationManager {
                 this.realtimeUnsubscribers.push(unsubReservations);
             }
 
-            // =========================================================================
-            // B. NOTIFICACIONES PARA ENCARGADOS / LOCATARIOS (MANAGER / STAFF)
-            // =========================================================================
-            if (isStaff && userBizId) {
-                // Escuchar únicamente nuevas solicitudes PENDING en SU sucursal (evita descargar miles de reservas históricas)
-                const qStaffReservations = query(
-                    collection(db, COLLECTIONS.RESERVATIONS),
-                    where("businessId", "==", userBizId),
-                    where("status", "==", "PENDING")
-                );
-
-                const unsubStaffRes = onSnapshot(qStaffReservations, (snapshot) => {
-                    snapshot.docChanges().forEach((change) => {
-                        const res = { id: change.doc.id, ...change.doc.data() };
-                        
-                        if (change.type === 'added') {
-                            if (this.hasInitializedSnapshot && !this.knownReservationIds.has(res.id)) {
-                                if (res.status === 'PENDING') {
-                                    this.sendNotification({
-                                        title: `📥 Nueva Solicitud en Tu Sucursal`,
-                                        body: `${res.clientName || 'Un jugador'} solicitó ${res.machineName || 'una máquina'} para el ${res.date} a las ${res.startTime}.`,
-                                        tag: `staff-new-booking-${res.id}`,
-                                        url: `/?view=REQUESTS`
-                                    });
-                                }
-                            }
-                            this.knownReservationIds.add(res.id);
-                        } else if (change.type === 'modified' && this.hasInitializedSnapshot) {
-                            if (res.status === 'CANCELLED') {
-                                this.sendNotification({
-                                    title: `❌ Turno Cancelado en Tu Sucursal`,
-                                    body: `La reserva de ${res.clientName} del ${res.date} (${res.startTime}) fue cancelada.`,
-                                    tag: `staff-cancelled-${res.id}`,
-                                    url: `/?view=DAY`
-                                });
-                            }
-                        }
-                    });
-                }, (err) => {
-                    console.warn("ℹ️ Escuchador de reservaciones staff:", err.message);
-                });
-                this.realtimeUnsubscribers.push(unsubStaffRes);
-            }
+            // Nota: Para MANAGER / STAFF, store.js ya mantiene el listener único de PENDING
+            // por sucursal y llama a handleStaffPendingUpdate() evitando lecturas duplicadas.
 
             // =========================================================================
             // C. NOTIFICACIONES PARA SUPERADMINISTRADORES (SUPERADMIN)
@@ -446,6 +328,22 @@ class NotificationManager {
         } catch (err) {
             console.warn("Error configurando escuchadores en tiempo real de notificaciones:", err);
         }
+    }
+
+    handleStaffPendingUpdate(pendingList = [], activeBizId = null) {
+        if (!Array.isArray(pendingList)) return;
+        pendingList.forEach(res => {
+            if (activeBizId && res.businessId !== activeBizId) return;
+            if (this.hasInitializedSnapshot && !this.knownReservationIds.has(res.id) && res.status === 'PENDING') {
+                this.sendNotification({
+                    title: `📥 Nueva Solicitud en Tu Sucursal`,
+                    body: `${res.clientName || 'Un jugador'} solicitó ${res.machineName || 'una máquina'} para el ${res.date} a las ${res.startTime}.`,
+                    tag: `staff-new-booking-${res.id}`,
+                    url: `/?view=REQUESTS`
+                });
+            }
+            this.knownReservationIds.add(res.id);
+        });
     }
 }
 
