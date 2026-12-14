@@ -504,6 +504,7 @@ class CatalogsManager {
             localStorage.setItem(`piu_products_cache_${businessId}`, JSON.stringify({ cachedAt: Date.now(), items: updated }));
         } catch (e) {}
 
+        store.notify();
         return payload;
     }
 
@@ -522,6 +523,44 @@ class CatalogsManager {
                 }
             }
         } catch (e) {}
+        store.notify();
+    }
+
+    hasActiveProducts(businessId) {
+        if (!businessId) return false;
+        const CACHE_KEY = `piu_products_cache_${businessId}`;
+        const TTL_MS = 10 * 60 * 1000;
+        try {
+            const raw = localStorage.getItem(CACHE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && Array.isArray(parsed.items)) {
+                    const hasActive = parsed.items.some(p => p.status !== 'INACTIVE');
+                    if (Date.now() - (parsed.cachedAt || 0) < TTL_MS) {
+                        return hasActive;
+                    }
+                    // Refrescar en segundo plano si expiró el TTL
+                    this._preloadProductsOnce(businessId);
+                    return hasActive;
+                }
+            }
+        } catch (e) {}
+
+        this._preloadProductsOnce(businessId);
+        return false;
+    }
+
+    _preloadProductsOnce(businessId) {
+        if (!businessId) return;
+        this._preloadedBiz = this._preloadedBiz || new Set();
+        if (this._preloadedBiz.has(businessId)) return;
+        this._preloadedBiz.add(businessId);
+
+        this.getProductsByBusiness(businessId, false).then(items => {
+            if (Array.isArray(items) && items.some(p => p.status !== 'INACTIVE')) {
+                store.notify();
+            }
+        }).catch(() => {});
     }
 }
 

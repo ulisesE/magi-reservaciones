@@ -11,6 +11,7 @@ import { navShortcutsManager } from '../core/navShortcutsManager.js';
 import { notificationManager } from '../core/notificationManager.js';
 import { pwaManager } from '../core/pwaManager.js';
 import { updateManager, CURRENT_APP_VERSION } from '../core/updateManager.js';
+import { catalogsManager } from '../core/catalogsManager.js';
 
 export function renderHeader(container) {
     const isLocalSelected = tenantManager.isLocalSelected;
@@ -36,7 +37,7 @@ export function renderHeader(container) {
     const showWeek = isSuperAdmin || tenantManager.isModuleEnabled('calendarWeek', business);
     const showMonth = isSuperAdmin || tenantManager.isModuleEnabled('calendarMonth', business);
     const showMachines = isSuperAdmin || tenantManager.isModuleEnabled('machines', business);
-    const showCatalog = isSuperAdmin || tenantManager.isModuleEnabled('publicCatalog', business);
+    const showCatalog = (isSuperAdmin || tenantManager.isModuleEnabled('publicCatalog', business)) && catalogsManager.hasActiveProducts(business?.id);
     const showMyProfile = isSuperAdmin || tenantManager.isModuleEnabled('myProfile', business);
     const showVersus = isSuperAdmin || tenantManager.isModuleEnabled('versus', business);
 
