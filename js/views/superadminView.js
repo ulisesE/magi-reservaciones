@@ -24,19 +24,22 @@ import { formatFriendlyDate, format12Hour, getCurrentMonthRange } from '../core/
 import { showReservationTicket } from './clientBookingModal.js';
 import { openModifyModal } from './requestsView.js';
 
-let activeSuperTab = 'BUSINESSES'; // 'BUSINESSES', 'BILLING', 'RESERVATIONS', 'PLAYERS', 'CABINETS', 'VERSIONS', 'MACHINES', 'STAFF'
+let activeSuperTab = 'BUSINESSES'; // 'BUSINESSES', 'BILLING', 'KPI', 'RESERVATIONS', 'PLAYERS', 'CABINETS', 'VERSIONS', 'MACHINES', 'STAFF'
 let billingSelectedMonth = new Date().toISOString().slice(0, 7); // YYYY-MM
+let kpiSelectedMonth = new Date().toISOString().slice(0, 7); // YYYY-MM
 let resSearchQuery = '';
 let resFilterBiz = '';
 let resFilterStatus = 'ALL';
 let cachedGlobalReservations = null;
 let cachedStaffUsers = null;
 let cachedSuperPlayers = null;
+let cachedKpiUsageByMonth = {};
 
 export function invalidateSuperadminCache() {
     cachedGlobalReservations = null;
     cachedStaffUsers = null;
     cachedSuperPlayers = null;
+    cachedKpiUsageByMonth = {};
 }
 
 export async function renderSuperadminView(container) {
@@ -80,6 +83,18 @@ export async function renderSuperadminView(container) {
     }
     globalReservations.sort((a, b) => new Date(b.createdAt || b.date) - new Date(a.createdAt || a.date));
 
+    let kpiUsageDocs = cachedKpiUsageByMonth[kpiSelectedMonth] || [];
+    if (activeSuperTab === 'KPI' && !cachedKpiUsageByMonth[kpiSelectedMonth] && isFirebaseAvailable && db) {
+        try {
+            const kpiQ = query(collection(db, 'piu_module_usage'), where('month', '==', kpiSelectedMonth));
+            const kpiSnap = await getDocs(kpiQ);
+            kpiUsageDocs = kpiSnap.docs.map(d => ({ id: d.id, ...d.data() }));
+            cachedKpiUsageByMonth[kpiSelectedMonth] = kpiUsageDocs;
+        } catch (err) {
+            console.warn("Error cargando KPIs de uso por negocio:", err);
+        }
+    }
+
     container.innerHTML = `
         <div class="superadmin-view-wrapper animate-fade-in">
             <!-- Header Global -->
@@ -116,6 +131,9 @@ export async function renderSuperadminView(container) {
                 <button class="filter-tab ${activeSuperTab === 'BILLING' ? 'active' : ''}" data-tab="BILLING">
                     <span>💸 Cobros / Mensualidades</span>
                 </button>
+                <button class="filter-tab ${activeSuperTab === 'KPI' ? 'active' : ''}" data-tab="KPI">
+                    <span>📊 Uso & KPIs</span>
+                </button>
                 <button class="filter-tab ${activeSuperTab === 'RESERVATIONS' ? 'active' : ''}" data-tab="RESERVATIONS">
                     <span>📋 Auditoría de Reservas (${globalReservations.length})</span>
                 </button>
@@ -138,7 +156,7 @@ export async function renderSuperadminView(container) {
 
             <!-- Contenido Dinámico de la Pestaña -->
             <div id="superadmin-tab-content">
-                ${renderTabContent(activeSuperTab, businesses, staffUsers, managers, cabinetModels, gameVersions, players, globalReservations)}
+                ${renderTabContent(activeSuperTab, businesses, staffUsers, managers, cabinetModels, gameVersions, players, globalReservations, kpiUsageDocs)}
             </div>
         </div>
     `;
@@ -204,6 +222,18 @@ export async function renderSuperadminView(container) {
             billingSelectedMonth = e.target.value;
             renderSuperadminView(container);
         }
+    });
+
+    // Eventos de Uso & KPIs (KPI)
+    container.querySelector('#kpi-month-picker')?.addEventListener('change', (e) => {
+        if (e.target.value) {
+            kpiSelectedMonth = e.target.value;
+            renderSuperadminView(container);
+        }
+    });
+    container.querySelector('#btn-refresh-kpi')?.addEventListener('click', () => {
+        delete cachedKpiUsageByMonth[kpiSelectedMonth];
+        renderSuperadminView(container);
     });
 
     container.querySelectorAll('.btn-billing-config').forEach(btn => {
@@ -541,7 +571,7 @@ export async function renderSuperadminView(container) {
     });
 }
 
-function renderTabContent(tab, businesses, staffUsers, managers, cabinetModels, gameVersions, players, globalReservations = []) {
+function renderTabContent(tab, businesses, staffUsers, managers, cabinetModels, gameVersions, players, globalReservations = [], kpiUsageDocs = []) {
     if (tab === 'RESERVATIONS') {
         const confirmedCount = globalReservations.filter(r => r.status === 'CONFIRMED').length;
         const pendingCount = globalReservations.filter(r => r.status === 'PENDING').length;
@@ -1300,6 +1330,163 @@ function renderTabContent(tab, businesses, staffUsers, managers, cabinetModels, 
                                             </button>
                                         </div>
                                     </td>
+                                </tr>
+                            `).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+    }
+
+    if (tab === 'KPI') {
+        const usageByBiz = new Map();
+        kpiUsageDocs.forEach(docItem => {
+            if (docItem.businessId) usageByBiz.set(docItem.businessId, docItem);
+        });
+
+        let totalViewsAll = 0;
+        let totalBookingsAll = 0;
+        let totalHoursAll = 0;
+        let totalMobileAll = 0;
+        let totalDesktopAll = 0;
+
+        const bizRows = businesses.map(b => {
+            const u = usageByBiz.get(b.id) || {};
+            const viewsObj = u.views || {};
+            const devicesObj = u.devices || {};
+            const bookingsObj = u.bookings || {};
+
+            const totalViews = Object.values(viewsObj).reduce((acc, v) => acc + Number(v || 0), 0);
+            const mobileViews = Number(devicesObj.mobile || 0);
+            const desktopViews = Number(devicesObj.desktop || 0);
+            const bookingsCreated = Number(bookingsObj.created || 0);
+            const bookingsConfirmed = Number(bookingsObj.confirmed || 0);
+            const hoursBooked = Number(bookingsObj.hours || 0);
+            const revenueEst = Number(bookingsObj.revenue || 0);
+
+            totalViewsAll += totalViews;
+            totalBookingsAll += bookingsCreated;
+            totalHoursAll += hoursBooked;
+            totalMobileAll += mobileViews;
+            totalDesktopAll += desktopViews;
+
+            let topModule = '—';
+            let topModuleCount = 0;
+            Object.entries(viewsObj).forEach(([mod, cnt]) => {
+                if (Number(cnt) > topModuleCount) {
+                    topModuleCount = Number(cnt);
+                    topModule = mod;
+                }
+            });
+
+            const totalDev = mobileViews + desktopViews;
+            const mobilePct = totalDev > 0 ? Math.round((mobileViews / totalDev) * 100) : 0;
+
+            let activityBadge = '<span class="badge badge-dark">⚪ Sin datos</span>';
+            if (totalViews >= 20 || bookingsCreated >= 10) {
+                activityBadge = '<span class="badge badge-success">🟢 Muy Activo</span>';
+            } else if (totalViews > 0 || bookingsCreated > 0) {
+                activityBadge = '<span class="badge badge-warning">🟡 Uso Bajo</span>';
+            }
+
+            return {
+                b,
+                totalViews,
+                mobilePct,
+                totalDev,
+                topModule,
+                topModuleCount,
+                bookingsCreated,
+                bookingsConfirmed,
+                hoursBooked,
+                revenueEst,
+                activityBadge
+            };
+        }).sort((a, b) => (b.bookingsCreated + b.totalViews) - (a.bookingsCreated + a.totalViews));
+
+        const globalDevTotal = totalMobileAll + totalDesktopAll;
+        const globalMobilePct = globalDevTotal > 0 ? Math.round((totalMobileAll / globalDevTotal) * 100) : 0;
+
+        return `
+            <div class="settings-card" style="margin-bottom:20px;">
+                <div class="card-title-bar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                    <div class="title-with-icon">
+                        <span class="t-icon">📊</span>
+                        <div>
+                            <h3>Uso y KPIs de la Red por Negocio</h3>
+                            <small>Métricas acumuladas desde <code>piu_module_usage</code> (1 lectura por local al mes)</small>
+                        </div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <label for="kpi-month-picker" style="font-size:0.82rem; color:var(--text-muted); font-weight:700;">Mes:</label>
+                        <input type="month" id="kpi-month-picker" class="cyber-input-date" value="${escapeHTML(kpiSelectedMonth)}">
+                        <button type="button" class="btn btn-xs btn-outline" id="btn-refresh-kpi" title="Recargar KPIs desde Firestore">🔄 Actualizar</button>
+                    </div>
+                </div>
+
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:12px; margin-bottom:18px;">
+                    <div style="background:var(--bg-dark-700); padding:14px; border-radius:var(--radius-sm); border:1px solid var(--border-color);">
+                        <div style="font-size:0.75rem; color:var(--text-muted);">Vistas / Sesiones</div>
+                        <div style="font-size:1.35rem; font-weight:800; color:#ffffff; font-family:var(--font-mono);">${totalViewsAll.toLocaleString()}</div>
+                        <small style="color:var(--text-secondary);">Módulos abiertos (${escapeHTML(kpiSelectedMonth)})</small>
+                    </div>
+                    <div style="background:var(--bg-dark-700); padding:14px; border-radius:var(--radius-sm); border:1px solid rgba(104,242,5,0.3);">
+                        <div style="font-size:0.75rem; color:var(--text-muted);">Reservas Creadas</div>
+                        <div style="font-size:1.35rem; font-weight:800; color:var(--color-neon-lime); font-family:var(--font-mono);">${totalBookingsAll.toLocaleString()}</div>
+                        <small style="color:var(--text-secondary);">En toda la red</small>
+                    </div>
+                    <div style="background:var(--bg-dark-700); padding:14px; border-radius:var(--radius-sm); border:1px solid rgba(0,229,255,0.3);">
+                        <div style="font-size:0.75rem; color:var(--text-muted);">Horas Reservadas</div>
+                        <div style="font-size:1.35rem; font-weight:800; color:var(--piu-cyan); font-family:var(--font-mono);">${totalHoursAll.toFixed(1)}h</div>
+                        <small style="color:var(--text-secondary);">Tiempo apartado</small>
+                    </div>
+                    <div style="background:var(--bg-dark-700); padding:14px; border-radius:var(--radius-sm); border:1px solid rgba(255,184,0,0.3);">
+                        <div style="font-size:0.75rem; color:var(--text-muted);">Tráfico Móvil</div>
+                        <div style="font-size:1.35rem; font-weight:800; color:var(--color-neon-gold); font-family:var(--font-mono);">${globalMobilePct}%</div>
+                        <small style="color:var(--text-secondary);">${totalMobileAll} móvil / ${totalDesktopAll} PC</small>
+                    </div>
+                </div>
+
+                <div class="catalogs-table-wrapper">
+                    <table class="catalogs-table">
+                        <thead>
+                            <tr>
+                                <th>Local / Negocio</th>
+                                <th>Actividad</th>
+                                <th>Vistas (Móvil %)</th>
+                                <th>Módulo #1</th>
+                                <th>Reservas (Conf.)</th>
+                                <th>Horas</th>
+                                <th>Ingreso Est.</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${bizRows.map(r => `
+                                <tr>
+                                    <td>
+                                        <div style="display:flex; align-items:center; gap:8px;">
+                                            <span style="font-size:1.3rem;">${r.b.logoIcon || '🕹️'}</span>
+                                            <div>
+                                                <strong style="color:#ffffff;">${escapeHTML(r.b.name)}</strong>
+                                                <div style="font-size:0.72rem; color:var(--text-muted);">${escapeHTML(r.b.city || '')}</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>${r.activityBadge}</td>
+                                    <td>
+                                        <strong style="font-family:var(--font-mono); color:#ffffff;">${r.totalViews}</strong>
+                                        ${r.totalDev > 0 ? `<small style="color:var(--piu-cyan); margin-left:4px;">(${r.mobilePct}% 📱)</small>` : ''}
+                                    </td>
+                                    <td>
+                                        ${r.topModuleCount > 0 ? `<span class="badge badge-primary">${escapeHTML(r.topModule)} (${r.topModuleCount})</span>` : '<span style="opacity:0.5;">—</span>'}
+                                    </td>
+                                    <td>
+                                        <strong style="font-family:var(--font-mono); color:var(--color-neon-lime);">${r.bookingsCreated}</strong>
+                                        <small style="color:var(--text-muted);">(${r.bookingsConfirmed} conf.)</small>
+                                    </td>
+                                    <td style="font-family:var(--font-mono);">${r.hoursBooked.toFixed(1)}h</td>
+                                    <td style="font-family:var(--font-mono); color:var(--color-chartreuse);">$${Math.round(r.revenueEst).toLocaleString()}</td>
                                 </tr>
                             `).join('')}
                         </tbody>

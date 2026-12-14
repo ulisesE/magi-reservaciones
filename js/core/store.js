@@ -27,7 +27,7 @@ import { formatDateKey, isOverlapping, getBusinessHoursForDate, calculateBooking
 import { loyaltyManager } from './loyaltyManager.js';
 import { auditLogger, AUDIT_ACTIONS } from './auditLogger.js';
 import { handleAppError, assertFinancialOnline } from './errorHandler.js';
-import { trackModuleView } from './analyticsTracker.js';
+import { trackModuleView, trackBookingMetric } from './analyticsTracker.js';
 import { notificationManager } from './notificationManager.js';
 
 function findReservationConflict(reservations, machineId, date, startTime, endTime, excludeReservationId = null) {
@@ -1244,6 +1244,13 @@ class Store {
             this.saveLocalReservations(this.currentBusiness.id, this.reservations);
         }
 
+        trackBookingMetric(this.currentBusiness.id, {
+            created: 1,
+            confirmed: resultingReservation.status === 'CONFIRMED' ? 1 : 0,
+            durationMinutes: resultingReservation.durationMinutes || 60,
+            totalCost: resultingReservation.totalCost || 0
+        });
+
         this.notify();
         return resultingReservation;
     }
@@ -1562,6 +1569,7 @@ class Store {
         }
         if (this.currentBusiness?.id) {
             this.saveLocalReservations(this.currentBusiness.id, this.reservations);
+            trackBookingMetric(this.currentBusiness.id, { confirmed: 1 });
         }
 
         this.notify();
