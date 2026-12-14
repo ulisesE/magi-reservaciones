@@ -35,6 +35,7 @@ export const DEFAULT_BUSINESS_MODULES = {
     calendarWeek: true, // Vista Semanal
     calendarMonth: true,// Vista Mensual
     machines: true,     // Ficha de Máquinas
+    publicCatalog: true,// Catálogo Público de Productos en Sala
     myProfile: true,    // Portal Mi Perfil (Gamer Pass)
     versus: true        // Retas PVP & Arena Matchmaking
 };
@@ -935,6 +936,7 @@ class TenantManager {
         if (key === 'week' || key === 'calendarweek') return modules.calendarWeek !== false;
         if (key === 'month' || key === 'calendarmonth') return modules.calendarMonth !== false;
         if (key === 'machines' || key === 'maquinas') return modules.machines !== false;
+        if (key === 'catalog' || key === 'publiccatalog' || key === 'catalogo') return modules.publicCatalog !== false;
         if (key === 'myprofile' || key === 'profile' || key === 'perfil') return modules.myProfile !== false;
         if (key === 'versus' || key === 'retas' || key === 'matchmaking') return modules.versus !== false;
 

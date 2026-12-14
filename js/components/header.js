@@ -36,6 +36,7 @@ export function renderHeader(container) {
     const showWeek = isSuperAdmin || tenantManager.isModuleEnabled('calendarWeek', business);
     const showMonth = isSuperAdmin || tenantManager.isModuleEnabled('calendarMonth', business);
     const showMachines = isSuperAdmin || tenantManager.isModuleEnabled('machines', business);
+    const showCatalog = isSuperAdmin || tenantManager.isModuleEnabled('publicCatalog', business);
     const showMyProfile = isSuperAdmin || tenantManager.isModuleEnabled('myProfile', business);
     const showVersus = isSuperAdmin || tenantManager.isModuleEnabled('versus', business);
 
@@ -283,6 +284,13 @@ export function renderHeader(container) {
                             <button class="nav-tab ${currentView === 'MACHINES' ? 'active' : ''}" data-view="MACHINES">
                                 <span class="tab-icon">🕹️</span>
                                 <span class="tab-text">Máquinas</span>
+                            </button>
+                        ` : ''}
+
+                        ${showCatalog ? `
+                            <button class="nav-tab ${currentView === 'CATALOG' ? 'active' : ''}" data-view="CATALOG" title="Catálogo de productos y artículos en sala">
+                                <span class="tab-icon">🛍️</span>
+                                <span class="tab-text">Catálogo</span>
                             </button>
                         ` : ''}
 

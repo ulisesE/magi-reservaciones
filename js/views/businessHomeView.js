@@ -3,6 +3,8 @@ import { store } from '../core/store.js';
 import { tenantManager } from '../core/tenantManager.js';
 import { pwaManager } from '../core/pwaManager.js';
 import { format12Hour, getBusinessHoursForDate, DAYS_OF_WEEK } from '../core/timeUtils.js';
+import { catalogsManager } from '../core/catalogsManager.js';
+import { escapeHTML } from '../core/securityUtils.js';
 
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=1200&q=80';
 
@@ -11,9 +13,15 @@ function mapsLink(business) {
     return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(business.address || business.city || business.name)}`;
 }
 
-export function renderBusinessHomeView(container) {
+export async function renderBusinessHomeView(container) {
     const business = store.currentBusiness || tenantManager.getActiveBusiness();
     if (!business) return;
+
+    const showCatalog = tenantManager.isModuleEnabled('publicCatalog', business);
+    const allProducts = showCatalog ? await catalogsManager.getProductsByBusiness(business.id) : [];
+    const activeProducts = allProducts.filter(p => p.status !== 'INACTIVE');
+    const showcaseProducts = activeProducts.slice(0, 6);
+    const currency = business.currencySymbol || '$';
 
     const isAppInstalled = pwaManager.isAppInstalled();
     const slotDuration = business.slotDuration || 60;
@@ -125,6 +133,42 @@ export function renderBusinessHomeView(container) {
                 </section>
             ` : ''}
 
+            ${showCatalog && showcaseProducts.length > 0 ? `
+                <section class="business-home-catalog" style="margin: 36px auto 0 auto; max-width: 1200px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+                        <div>
+                            <span class="section-kicker" style="display:block;">PRODUCTOS EN SALA</span>
+                            <h2 style="margin:2px 0 0 0; font-family:var(--font-heading); color:#ffffff;">🛍️ Catálogo de ${escapeHTML(business.name)}</h2>
+                        </div>
+                        <button type="button" id="btn-home-view-catalog" class="btn btn-outline btn-sm" style="border-color:var(--color-neon-lime); color:var(--color-neon-lime); font-weight:700;">
+                            Ver Catálogo Completo (${activeProducts.length}) →
+                        </button>
+                    </div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:14px;">
+                        ${showcaseProducts.map(p => `
+                            <article class="settings-card" style="padding:0; overflow:hidden; display:flex; flex-direction:column; border:1px solid ${p.featured ? 'rgba(104,242,5,0.4)' : 'var(--border-color)'};">
+                                ${p.imageUrl ? `
+                                    <div style="width:100%; height:130px; background:var(--bg-dark-700); overflow:hidden;">
+                                        <img src="${escapeHTML(p.imageUrl)}" alt="${escapeHTML(p.name)}" referrerpolicy="no-referrer" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none'">
+                                    </div>
+                                ` : `
+                                    <div style="width:100%; height:90px; background:linear-gradient(135deg, rgba(2,56,89,0.45) 0%, rgba(1,38,35,0.75) 100%); display:flex; align-items:center; justify-content:center; font-size:2.4rem;">
+                                        ${escapeHTML(p.icon || '🛍️')}
+                                    </div>
+                                `}
+                                <div style="padding:12px 14px;">
+                                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                                        <strong style="color:#ffffff; font-size:0.95rem;">${escapeHTML(p.name)}</strong>
+                                        <span style="font-family:var(--font-mono); font-weight:800; color:var(--color-neon-lime);">${currency}${Number(p.price || 0).toFixed(2)}</span>
+                                    </div>
+                                    ${p.description ? `<p style="margin:5px 0 0 0; font-size:0.78rem; color:var(--text-muted);">${escapeHTML(p.description)}</p>` : ''}
+                                </div>
+                            </article>
+                        `).join('')}
+                    </div>
+                </section>
+            ` : ''}
+
             <section class="business-home-details">
                 <div>
                     <span class="section-kicker">INFORMACIÓN DEL LOCAL</span>
@@ -144,4 +188,5 @@ export function renderBusinessHomeView(container) {
     container.querySelector('#btn-home-download')?.addEventListener('click', () => store.setCurrentView('DOWNLOAD'));
     container.querySelector('#btn-banner-download-pwa')?.addEventListener('click', () => store.setCurrentView('DOWNLOAD'));
     container.querySelector('#btn-home-availability')?.addEventListener('click', () => store.setCurrentView('DAY'));
+    container.querySelector('#btn-home-view-catalog')?.addEventListener('click', () => store.setCurrentView('CATALOG'));
 }

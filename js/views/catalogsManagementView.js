@@ -8,8 +8,9 @@ import { modal } from '../components/modal.js';
 import { toast } from '../components/toast.js';
 import { DAYS_OF_WEEK, format12Hour, timeToMinutes } from '../core/timeUtils.js';
 import { loyaltyManager } from '../core/loyaltyManager.js';
+import { escapeHTML } from '../core/securityUtils.js';
 
-let activeCatalogTab = 'FEATURES'; // 'FEATURES', 'RULES', 'VERSIONS', 'REWARDS'
+let activeCatalogTab = 'PRODUCTS'; // 'PRODUCTS', 'FEATURES', 'RULES', 'VERSIONS', 'REWARDS'
 
 export async function renderCatalogsManagementView(container) {
     const business = store.currentBusiness || tenantManager.getActiveBusiness();
@@ -17,6 +18,7 @@ export async function renderCatalogsManagementView(container) {
     const gameVersions = catalogsManager.getGameVersions();
     const features = await catalogsManager.getFeaturesByBusiness(business.id);
     const rewards = await loyaltyManager.getRewardsCatalog(business.id);
+    const products = await catalogsManager.getProductsByBusiness(business.id);
     const isSuperAdmin = authManager.isSuperAdmin();
 
     container.innerHTML = `
@@ -25,12 +27,15 @@ export async function renderCatalogsManagementView(container) {
             <div class="view-header-bar">
                 <div class="header-left">
                     <h2 class="friendly-date-title">🗄️ Administración de Catálogos de la Sucursal</h2>
-                    <p class="subtitle-text">Configuración de hardware, periféricos, premios y horarios de <strong>${business.name}</strong></p>
+                    <p class="subtitle-text">Productos para mostrar en Inicio/Catálogo, hardware, premios y horarios de <strong>${escapeHTML(business.name)}</strong></p>
                 </div>
             </div>
 
             <!-- Navegación de Pestañas de Catálogos -->
             <div class="requests-filter-bar" style="margin-bottom:20px;">
+                <button class="filter-tab ${activeCatalogTab === 'PRODUCTS' ? 'active' : ''}" data-cat-tab="PRODUCTS">
+                    <span>🛍️ Productos del Catálogo (${products.length})</span>
+                </button>
                 <button class="filter-tab ${activeCatalogTab === 'FEATURES' ? 'active' : ''}" data-cat-tab="FEATURES">
                     <span>🔌 Accesorios y Hardware (${features.length})</span>
                 </button>
@@ -47,7 +52,7 @@ export async function renderCatalogsManagementView(container) {
 
             <!-- Contenido de Pestaña -->
             <div id="catalog-tab-content">
-                ${renderCatalogContent(activeCatalogTab, features, gameVersions, businesses, business, isSuperAdmin, rewards)}
+                ${renderCatalogContent(activeCatalogTab, features, gameVersions, businesses, business, isSuperAdmin, rewards, products)}
             </div>
         </div>
     `;
@@ -57,6 +62,34 @@ export async function renderCatalogsManagementView(container) {
         tab.addEventListener('click', () => {
             activeCatalogTab = tab.dataset.catTab;
             renderCatalogsManagementView(container);
+        });
+    });
+
+    // ==========================================
+    // Eventos de Productos del Catálogo (Local)
+    // ==========================================
+    container.querySelector('#btn-add-product')?.addEventListener('click', () => {
+        openProductModal(business.id, null, container);
+    });
+
+    container.querySelector('#btn-preview-public-catalog')?.addEventListener('click', () => {
+        store.setCurrentView('CATALOG');
+    });
+
+    container.querySelectorAll('.btn-edit-product').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const prod = products.find(p => p.id === btn.dataset.id);
+            if (prod) openProductModal(business.id, prod, container);
+        });
+    });
+
+    container.querySelectorAll('.btn-delete-product').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            if (confirm("¿Estás seguro de eliminar este producto del catálogo público?")) {
+                await catalogsManager.deleteProduct(business.id, btn.dataset.id);
+                toast.info("Producto eliminado del catálogo.");
+                renderCatalogsManagementView(container);
+            }
         });
     });
 
@@ -160,7 +193,81 @@ export async function renderCatalogsManagementView(container) {
     });
 }
 
-function renderCatalogContent(tab, features, gameVersions, businesses, currentBusiness, isSuperAdmin, rewards = []) {
+function renderCatalogContent(tab, features, gameVersions, businesses, currentBusiness, isSuperAdmin, rewards = [], products = []) {
+    if (tab === 'PRODUCTS') {
+        return `
+            <div class="settings-card">
+                <div class="card-title-bar" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <div class="title-with-icon">
+                        <span class="t-icon">🛍️</span>
+                        <div>
+                            <h3>Productos en Venta y Publicidad del Local</h3>
+                            <small>Los productos activos se muestran en la pestaña Catálogo y los destacados en la Portada de ${escapeHTML(currentBusiness.name)}</small>
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-outline btn-sm" id="btn-preview-public-catalog">👁️ Ver Catálogo Público</button>
+                        <button type="button" class="btn btn-primary btn-sm glow-red" id="btn-add-product">
+                            <span>➕ Agregar Producto</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="catalogs-table-wrapper">
+                    <table class="catalogs-table">
+                        <thead>
+                            <tr>
+                                <th>Producto</th>
+                                <th>Categoría</th>
+                                <th>Precio</th>
+                                <th>Portada</th>
+                                <th>Estado</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${products.length === 0 ? `
+                                <tr>
+                                    <td colspan="6" style="text-align:center; padding:24px; color:var(--text-muted);">
+                                        No hay productos publicados aún. Haz clic en "➕ Agregar Producto" para mostrar artículos en tu página de inicio.
+                                    </td>
+                                </tr>
+                            ` : products.map(p => {
+                                const isActive = p.status !== 'INACTIVE';
+                                return `
+                                    <tr>
+                                        <td>
+                                            <div style="display:flex; align-items:center; gap:10px;">
+                                                ${p.imageUrl
+                                                    ? `<img src="${escapeHTML(p.imageUrl)}" alt="" style="width:40px; height:40px; border-radius:8px; object-fit:cover;">`
+                                                    : `<span style="font-size:1.5rem;">${escapeHTML(p.icon || '🛍️')}</span>`
+                                                }
+                                                <div>
+                                                    <strong style="color:#ffffff;">${escapeHTML(p.name)}</strong>
+                                                    ${p.description ? `<div style="font-size:0.74rem; color:var(--text-muted); max-width:240px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHTML(p.description)}</div>` : ''}
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td><span class="badge badge-primary">${escapeHTML((p.category || 'producto').toUpperCase())}</span></td>
+                                        <td><strong style="font-family:var(--font-mono); color:var(--color-neon-lime);">${currentBusiness.currencySymbol || '$'}${Number(p.price || 0).toFixed(2)}</strong></td>
+                                        <td>${p.featured ? '<span class="badge badge-success">⭐ En Inicio</span>' : '<span style="color:var(--text-muted); font-size:0.78rem;">Solo Catálogo</span>'}</td>
+                                        <td><span class="badge ${isActive ? 'badge-success' : 'badge-danger'}">${isActive ? 'ACTIVO' : 'OCULTO'}</span></td>
+                                        <td>
+                                            <div style="display:flex; gap:6px;">
+                                                <button type="button" class="btn btn-outline btn-xs btn-edit-product" data-id="${escapeHTML(p.id)}">✏️ Editar</button>
+                                                <button type="button" class="btn btn-danger btn-xs btn-delete-product" data-id="${escapeHTML(p.id)}" title="Eliminar producto">🗑️</button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+    }
+
     if (tab === 'FEATURES') {
         return `
             <div class="settings-card">
@@ -929,6 +1036,123 @@ function openConfigureTiersModal(business, mainContainer) {
         try {
             await tenantManager.updateBusiness(business.id, { loyaltyTiers });
             toast.success("Estructura de niveles y beneficios guardada exitosamente.");
+            modal.close();
+            renderCatalogsManagementView(mainContainer);
+        } catch (e) {
+            toast.error(e.message);
+        }
+    };
+}
+
+function openProductModal(businessId, product = null, mainContainer) {
+    const isEdit = !!product;
+    const PRODUCT_ICONS = ['🥤', '🍿', '🍫', '🪙', '🕹️', '👕', '🏆', '🛍️', '⚡', '☕', '🧁', '📦'];
+
+    const contentHtml = `
+        <form id="form-product" class="cyber-form">
+            <div class="form-group">
+                <label><span class="neon-arrow">◆</span> Icono (si no usas foto)</label>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:4px;">
+                    ${PRODUCT_ICONS.map(ic => `
+                        <button type="button" class="btn btn-outline btn-xs btn-prod-icon ${ic === (product?.icon || '🛍️') ? 'active glow-red' : ''}" data-icon="${ic}" style="font-size:1.3rem; padding:4px 8px;">
+                            ${ic}
+                        </button>
+                    `).join('')}
+                </div>
+                <input type="hidden" id="prod-icon" value="${escapeHTML(product?.icon || '🛍️')}">
+            </div>
+
+            <div class="form-row grid-2">
+                <div class="form-group">
+                    <label for="prod-name"><span class="neon-arrow">◆</span> Nombre del Producto *</label>
+                    <input type="text" id="prod-name" class="cyber-input" value="${escapeHTML(product?.name || '')}" placeholder="Ej. Tarjeta AM.PASS / Agua 600ml" required>
+                </div>
+                <div class="form-group">
+                    <label for="prod-category"><span class="neon-arrow">◆</span> Categoría</label>
+                    <select id="prod-category" class="cyber-select">
+                        <option value="bebida" ${product?.category === 'bebida' ? 'selected' : ''}>🥤 Bebida</option>
+                        <option value="alimento" ${product?.category === 'alimento' ? 'selected' : ''}>🍿 Alimento / Snack</option>
+                        <option value="ficha" ${product?.category === 'ficha' ? 'selected' : ''}>🪙 Ficha / Token</option>
+                        <option value="producto" ${!product || product?.category === 'producto' ? 'selected' : ''}>🛍️ Merch / AM.PASS / Accesorio</option>
+                        <option value="inscripcion" ${product?.category === 'inscripcion' ? 'selected' : ''}>🏆 Torneo / Evento</option>
+                        <option value="otro" ${product?.category === 'otro' ? 'selected' : ''}>📦 Otro</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-row grid-2">
+                <div class="form-group">
+                    <label for="prod-price"><span class="neon-arrow">◆</span> Precio ($) *</label>
+                    <input type="number" id="prod-price" class="cyber-input" value="${product ? Number(product.price || 0) : 50}" min="0" step="0.5" required>
+                </div>
+                <div class="form-group">
+                    <label for="prod-status"><span class="neon-arrow">◆</span> Visibilidad</label>
+                    <select id="prod-status" class="cyber-select">
+                        <option value="ACTIVE" ${product?.status !== 'INACTIVE' ? 'selected' : ''}>🟢 Activo (Visible)</option>
+                        <option value="INACTIVE" ${product?.status === 'INACTIVE' ? 'selected' : ''}>⚪ Oculto</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="prod-image"><span class="neon-arrow">◆</span> URL de Foto (Opcional)</label>
+                <input type="url" id="prod-image" class="cyber-input" value="${escapeHTML(product?.imageUrl || '')}" placeholder="https://...">
+            </div>
+
+            <div class="form-group">
+                <label for="prod-desc"><span class="neon-arrow">◆</span> Descripción breve (Opcional)</label>
+                <input type="text" id="prod-desc" class="cyber-input" value="${escapeHTML(product?.description || '')}" placeholder="Ej. Incluye 10 créditos o edición limitada">
+            </div>
+
+            <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+                <input type="checkbox" id="prod-featured" ${product?.featured !== false ? 'checked' : ''} style="width:18px; height:18px; accent-color:var(--color-neon-lime);">
+                <label for="prod-featured" style="margin:0; cursor:pointer;">⭐ Mostrar destacado en la Página de Inicio del local</label>
+            </div>
+        </form>
+    `;
+
+    const footerHtml = `
+        <button type="button" class="btn btn-secondary" id="btn-cancel-prod">Cancelar</button>
+        <button type="button" class="btn btn-primary glow-red" id="btn-save-prod">💾 ${isEdit ? 'Guardar Cambios' : 'Publicar Producto'}</button>
+    `;
+
+    const modalEl = modal.open({
+        title: isEdit ? `Editar Producto: ${product.name}` : 'Agregar Producto al Catálogo',
+        icon: '🛍️',
+        contentHtml,
+        footerHtml,
+        maxWidth: '520px'
+    });
+
+    modalEl.querySelectorAll('.btn-prod-icon').forEach(btn => {
+        btn.onclick = () => {
+            modalEl.querySelectorAll('.btn-prod-icon').forEach(b => b.classList.remove('active', 'glow-red'));
+            btn.classList.add('active', 'glow-red');
+            modalEl.querySelector('#prod-icon').value = btn.dataset.icon;
+        };
+    });
+
+    modalEl.querySelector('#btn-cancel-prod').onclick = () => modal.close();
+
+    modalEl.querySelector('#btn-save-prod').onclick = async () => {
+        const name = modalEl.querySelector('#prod-name').value.trim();
+        if (!name) {
+            toast.error("El nombre del producto es obligatorio.");
+            return;
+        }
+        try {
+            await catalogsManager.saveProduct(businessId, {
+                ...(product ? { id: product.id } : {}),
+                name,
+                category: modalEl.querySelector('#prod-category').value,
+                price: parseFloat(modalEl.querySelector('#prod-price').value) || 0,
+                status: modalEl.querySelector('#prod-status').value,
+                icon: modalEl.querySelector('#prod-icon').value || '🛍️',
+                imageUrl: modalEl.querySelector('#prod-image').value.trim(),
+                description: modalEl.querySelector('#prod-desc').value.trim(),
+                featured: modalEl.querySelector('#prod-featured').checked
+            });
+            toast.success(isEdit ? `Producto "${name}" actualizado.` : `Producto "${name}" publicado en el catálogo.`);
             modal.close();
             renderCatalogsManagementView(mainContainer);
         } catch (e) {

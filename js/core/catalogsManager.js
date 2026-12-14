@@ -420,6 +420,109 @@ class CatalogsManager {
 
         return machineToMove;
     }
+
+    // ==========================================
+    // CATÁLOGO PÚBLICO DE PRODUCTOS POR SUCURSAL
+    // ==========================================
+    async getProductsByBusiness(businessId, forceRefresh = false) {
+        if (!businessId) return [];
+        const CACHE_KEY = `piu_products_cache_${businessId}`;
+        const TTL_MS = 10 * 60 * 1000; // 10 minutos
+
+        if (!forceRefresh) {
+            try {
+                const raw = localStorage.getItem(CACHE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && Array.isArray(parsed.items) && (Date.now() - (parsed.cachedAt || 0) < TTL_MS)) {
+                        return parsed.items;
+                    }
+                }
+            } catch (e) {}
+        }
+
+        let items = [];
+        if (isFirebaseAvailable && db && canMakeFirestoreRead()) {
+            try {
+                const q = query(collection(db, COLLECTIONS.PRODUCTS), where("businessId", "==", businessId));
+                const snap = await getDocs(q);
+                snap.forEach(d => items.push({ id: d.id, ...d.data() }));
+                items.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.name || '').localeCompare(b.name || ''));
+                try {
+                    localStorage.setItem(CACHE_KEY, JSON.stringify({ cachedAt: Date.now(), items }));
+                } catch (e) {}
+                return items;
+            } catch (err) {
+                if (err?.code === 'resource-exhausted') markQuotaExhausted();
+                console.warn("Error cargando productos del catálogo:", err);
+            }
+        }
+
+        try {
+            const raw = localStorage.getItem(CACHE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed?.items)) return parsed.items;
+            }
+        } catch (e) {}
+
+        return items;
+    }
+
+    async saveProduct(businessId, productData) {
+        if (!businessId) throw new Error("Sucursal requerida.");
+        const nowIso = new Date().toISOString();
+        const isEdit = !!productData.id;
+        const id = productData.id || `prod_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+
+        const payload = {
+            id,
+            businessId,
+            name: (productData.name || '').trim(),
+            description: (productData.description || '').trim(),
+            category: productData.category || 'producto',
+            price: Math.max(0, Number(productData.price) || 0),
+            icon: productData.icon || '🛍️',
+            imageUrl: (productData.imageUrl || '').trim(),
+            featured: productData.featured === true,
+            status: productData.status || 'ACTIVE',
+            updatedAt: nowIso,
+            ...(isEdit ? {} : { createdAt: nowIso })
+        };
+
+        if (isFirebaseAvailable && db) {
+            await setDoc(doc(db, COLLECTIONS.PRODUCTS, id), payload, { merge: true });
+        }
+
+        // Actualizar caché local inmediatamente
+        const existing = await this.getProductsByBusiness(businessId, false);
+        const updated = isEdit
+            ? existing.map(p => p.id === id ? { ...p, ...payload } : p)
+            : [payload, ...existing];
+        updated.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || (a.name || '').localeCompare(b.name || ''));
+        try {
+            localStorage.setItem(`piu_products_cache_${businessId}`, JSON.stringify({ cachedAt: Date.now(), items: updated }));
+        } catch (e) {}
+
+        return payload;
+    }
+
+    async deleteProduct(businessId, productId) {
+        if (!businessId || !productId) return;
+        if (isFirebaseAvailable && db) {
+            await deleteDoc(doc(db, COLLECTIONS.PRODUCTS, productId));
+        }
+        try {
+            const raw = localStorage.getItem(`piu_products_cache_${businessId}`);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed?.items)) {
+                    const filtered = parsed.items.filter(p => p.id !== productId);
+                    localStorage.setItem(`piu_products_cache_${businessId}`, JSON.stringify({ cachedAt: Date.now(), items: filtered }));
+                }
+            }
+        } catch (e) {}
+    }
 }
 
 export const catalogsManager = new CatalogsManager();
