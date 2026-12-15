@@ -228,22 +228,80 @@ export function renderBusinessView(container) {
 
                             <div class="form-row grid-2" style="margin-top:10px;">
                                 <div class="form-group">
-                                    <label for="biz-fb"><span class="neon-arrow">◆</span> Página de Facebook</label>
+                                    <label for="biz-fb"><span class="neon-arrow">◆</span> 📘 Página de Facebook</label>
                                     <input type="url" id="biz-fb" class="cyber-input" value="${business.facebookUrl || ''}" placeholder="https://facebook.com/tupagina">
                                 </div>
                                 <div class="form-group">
-                                    <label for="biz-ig"><span class="neon-arrow">◆</span> Perfil de Instagram</label>
+                                    <label for="biz-ig"><span class="neon-arrow">◆</span> 📸 Perfil de Instagram</label>
                                     <input type="url" id="biz-ig" class="cyber-input" value="${business.instagramUrl || ''}" placeholder="https://instagram.com/tuperfil">
                                 </div>
                             </div>
 
-                            <div class="form-group" style="margin-top:10px;">
+                            <div class="form-row grid-2" style="margin-top:10px;">
+                                <div class="form-group">
+                                    <label for="biz-tiktok"><span class="neon-arrow">◆</span> 🎵 TikTok</label>
+                                    <input type="url" id="biz-tiktok" class="cyber-input" value="${business.tiktokUrl || ''}" placeholder="https://tiktok.com/@tuperfil">
+                                </div>
+                                <div class="form-group">
+                                    <label for="biz-x"><span class="neon-arrow">◆</span> 𝕏 X (Twitter)</label>
+                                    <input type="url" id="biz-x" class="cyber-input" value="${business.xUrl || ''}" placeholder="https://x.com/tuperfil">
+                                </div>
+                            </div>
+
+                            <div class="form-row grid-3" style="margin-top:10px;">
+                                <div class="form-group">
+                                    <label for="biz-youtube"><span class="neon-arrow">◆</span> ▶️ YouTube</label>
+                                    <input type="url" id="biz-youtube" class="cyber-input" value="${business.youtubeUrl || ''}" placeholder="https://youtube.com/@tucanal">
+                                </div>
+                                <div class="form-group">
+                                    <label for="biz-discord"><span class="neon-arrow">◆</span> 🎮 Discord</label>
+                                    <input type="url" id="biz-discord" class="cyber-input" value="${business.discordUrl || ''}" placeholder="https://discord.gg/tuinvitacion">
+                                </div>
+                                <div class="form-group">
+                                    <label for="biz-website"><span class="neon-arrow">◆</span> 🌐 Sitio Web / Otro</label>
+                                    <input type="url" id="biz-website" class="cyber-input" value="${business.websiteUrl || ''}" placeholder="https://tulocal.com">
+                                </div>
+                            </div>
+
+                            <div style="margin-top:14px; padding:12px; border-radius:var(--radius-sm); background:rgba(0,0,0,0.2); border:1px dashed var(--border-color);">
+                                <div style="font-size:0.82rem; font-weight:600; margin-bottom:8px; color:var(--text-primary);">
+                                    ➕ Otras Redes o Enlaces Personalizados (Twitch, Kick, Telegram, Threads, etc.)
+                                </div>
+                                <div id="custom-socials-list" style="display:flex; flex-direction:column; gap:6px; margin-bottom:10px;"></div>
+                                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
+                                    <div class="form-group" style="margin:0; width:72px;">
+                                        <label for="new-social-icon" style="font-size:0.72rem;">Ícono</label>
+                                        <input type="text" id="new-social-icon" class="cyber-input" value="🔗" maxlength="4" style="padding:6px; text-align:center;">
+                                    </div>
+                                    <div class="form-group" style="margin:0; flex:1; min-width:130px;">
+                                        <label for="new-social-label" style="font-size:0.72rem;">Nombre de la red</label>
+                                        <input type="text" id="new-social-label" class="cyber-input" placeholder="Ej. Twitch, Kick, Telegram" style="padding:6px;">
+                                    </div>
+                                    <div class="form-group" style="margin:0; flex:2; min-width:180px;">
+                                        <label for="new-social-url" style="font-size:0.72rem;">Enlace (URL)</label>
+                                        <input type="url" id="new-social-url" class="cyber-input" placeholder="https://..." style="padding:6px;">
+                                    </div>
+                                    <button type="button" id="btn-add-custom-social" class="btn btn-success btn-sm" style="padding:7px 14px;">
+                                        ➕ Agregar
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div class="form-group" style="margin-top:12px;">
                                 <label for="biz-primary-social"><span class="neon-arrow">◆</span> ⭐ Red Social Principal (Destacada en Inicio)</label>
                                 <select id="biz-primary-social" class="cyber-select">
                                     <option value="" ${!business.primarySocial ? 'selected' : ''}>Automática (sin destacar una en especial)</option>
                                     <option value="whatsapp" ${business.primarySocial === 'whatsapp' ? 'selected' : ''}>💬 WhatsApp</option>
                                     <option value="instagram" ${business.primarySocial === 'instagram' ? 'selected' : ''}>📸 Instagram</option>
                                     <option value="facebook" ${business.primarySocial === 'facebook' ? 'selected' : ''}>📘 Facebook</option>
+                                    <option value="tiktok" ${business.primarySocial === 'tiktok' ? 'selected' : ''}>🎵 TikTok</option>
+                                    <option value="x" ${business.primarySocial === 'x' ? 'selected' : ''}>𝕏 X (Twitter)</option>
+                                    <option value="youtube" ${business.primarySocial === 'youtube' ? 'selected' : ''}>▶️ YouTube</option>
+                                    <option value="discord" ${business.primarySocial === 'discord' ? 'selected' : ''}>🎮 Discord</option>
+                                    <option value="website" ${business.primarySocial === 'website' ? 'selected' : ''}>🌐 Sitio Web</option>
+                                    ${(Array.isArray(business.customSocials) ? business.customSocials : []).map(cs => `
+                                        <option value="custom:${cs.id}" ${business.primarySocial === `custom:${cs.id}` ? 'selected' : ''}>${cs.icon || '🔗'} ${cs.label}</option>
+                                    `).join('')}
                                 </select>
                             </div>
                         </div>
@@ -993,6 +1051,89 @@ export function renderBusinessView(container) {
     }
 
     // =========================================================================
+    // REDES SOCIALES PERSONALIZADAS ("Y MÁS")
+    // =========================================================================
+    let localCustomSocials = Array.isArray(business.customSocials)
+        ? business.customSocials.map(cs => ({ ...cs }))
+        : [];
+    const customSocialsListEl = container.querySelector('#custom-socials-list');
+    const primarySocialSelectEl = container.querySelector('#biz-primary-social');
+
+    const syncPrimarySocialCustomOptions = () => {
+        if (!primarySocialSelectEl) return;
+        const currentValue = primarySocialSelectEl.value;
+        primarySocialSelectEl.querySelectorAll('option[data-custom-social="true"]').forEach(opt => opt.remove());
+        localCustomSocials.forEach(cs => {
+            const opt = document.createElement('option');
+            opt.value = `custom:${cs.id}`;
+            opt.textContent = `${cs.icon || '🔗'} ${cs.label}`;
+            opt.dataset.customSocial = 'true';
+            primarySocialSelectEl.appendChild(opt);
+        });
+        if (currentValue && [...primarySocialSelectEl.options].some(o => o.value === currentValue)) {
+            primarySocialSelectEl.value = currentValue;
+        }
+    };
+
+    const renderCustomSocials = () => {
+        if (!customSocialsListEl) return;
+        if (localCustomSocials.length === 0) {
+            customSocialsListEl.innerHTML = `<div style="font-size:0.78rem; color:var(--text-muted);">Sin redes adicionales agregadas aún.</div>`;
+        } else {
+            customSocialsListEl.innerHTML = localCustomSocials.map((cs, idx) => `
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 10px; border-radius:6px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08);">
+                    <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
+                        <span>${cs.icon || '🔗'}</span>
+                        <strong style="font-size:0.82rem; white-space:nowrap;">${cs.label}</strong>
+                        <span style="font-size:0.75rem; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${cs.url}</span>
+                    </div>
+                    <button type="button" class="btn btn-danger btn-xs btn-del-custom-social" data-idx="${idx}" title="Eliminar enlace">🗑️</button>
+                </div>
+            `).join('');
+            customSocialsListEl.querySelectorAll('.btn-del-custom-social').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = parseInt(btn.dataset.idx, 10);
+                    const removed = localCustomSocials[idx];
+                    localCustomSocials.splice(idx, 1);
+                    if (removed && primarySocialSelectEl && primarySocialSelectEl.value === `custom:${removed.id}`) {
+                        primarySocialSelectEl.value = '';
+                    }
+                    renderCustomSocials();
+                    syncPrimarySocialCustomOptions();
+                });
+            });
+        }
+    };
+
+    renderCustomSocials();
+
+    container.querySelector('#btn-add-custom-social')?.addEventListener('click', () => {
+        const iconInput = container.querySelector('#new-social-icon');
+        const labelInput = container.querySelector('#new-social-label');
+        const urlInput = container.querySelector('#new-social-url');
+        const icon = (iconInput?.value || '🔗').trim() || '🔗';
+        const label = (labelInput?.value || '').trim();
+        const url = (urlInput?.value || '').trim();
+
+        if (!label || !url) {
+            toast.warning('Ingresa el nombre de la red y su enlace (URL).');
+            return;
+        }
+        localCustomSocials.push({
+            id: 'cs_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            icon,
+            label,
+            url
+        });
+        if (labelInput) labelInput.value = '';
+        if (urlInput) urlInput.value = '';
+        if (iconInput) iconInput.value = '🔗';
+        renderCustomSocials();
+        syncPrimarySocialCustomOptions();
+        toast.success(`Red "${label}" agregada. Recuerda guardar cambios.`);
+    });
+
+    // =========================================================================
     // GUARDAR TODAS LAS CONFIGURACIONES DEL LOCAL
     // =========================================================================
     container.querySelector('#form-edit-active-biz')?.addEventListener('submit', async (e) => {
@@ -1028,6 +1169,12 @@ export function renderBusinessView(container) {
             mapsUrl: container.querySelector('#biz-maps').value.trim(),
             facebookUrl: container.querySelector('#biz-fb').value.trim(),
             instagramUrl: container.querySelector('#biz-ig').value.trim(),
+            tiktokUrl: container.querySelector('#biz-tiktok')?.value.trim() || '',
+            xUrl: container.querySelector('#biz-x')?.value.trim() || '',
+            youtubeUrl: container.querySelector('#biz-youtube')?.value.trim() || '',
+            discordUrl: container.querySelector('#biz-discord')?.value.trim() || '',
+            websiteUrl: container.querySelector('#biz-website')?.value.trim() || '',
+            customSocials: localCustomSocials,
             primarySocial: container.querySelector('#biz-primary-social')?.value || '',
             openingTime,
             closingTime,

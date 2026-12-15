@@ -35,18 +35,29 @@ export async function renderBusinessHomeView(container) {
     const whatsapp = (business.whatsapp || '').replace(/\D/g, '');
     const mapsUrl = mapsLink(business);
     const primarySocial = business.primarySocial || '';
-    let socialUrl = business.instagramUrl || business.facebookUrl || '';
-    let socialLabel = business.instagramUrl ? 'Instagram' : (business.facebookUrl ? 'Facebook' : '');
-    let socialKey = business.instagramUrl ? 'instagram' : (business.facebookUrl ? 'facebook' : '');
-    if (primarySocial === 'facebook' && business.facebookUrl) {
-        socialUrl = business.facebookUrl;
-        socialLabel = 'Facebook';
-        socialKey = 'facebook';
-    } else if (primarySocial === 'instagram' && business.instagramUrl) {
-        socialUrl = business.instagramUrl;
-        socialLabel = 'Instagram';
-        socialKey = 'instagram';
-    }
+    const customSocials = Array.isArray(business.customSocials) ? business.customSocials : [];
+    const allSocialEntries = [
+        whatsapp ? { key: 'whatsapp', icon: '💬', label: 'WhatsApp', url: `https://wa.me/52${whatsapp}` } : null,
+        business.instagramUrl ? { key: 'instagram', icon: '📸', label: 'Instagram', url: business.instagramUrl } : null,
+        business.facebookUrl ? { key: 'facebook', icon: '📘', label: 'Facebook', url: business.facebookUrl } : null,
+        business.tiktokUrl ? { key: 'tiktok', icon: '🎵', label: 'TikTok', url: business.tiktokUrl } : null,
+        business.xUrl ? { key: 'x', icon: '𝕏', label: 'X', url: business.xUrl } : null,
+        business.youtubeUrl ? { key: 'youtube', icon: '▶️', label: 'YouTube', url: business.youtubeUrl } : null,
+        business.discordUrl ? { key: 'discord', icon: '🎮', label: 'Discord', url: business.discordUrl } : null,
+        business.websiteUrl ? { key: 'website', icon: '🌐', label: 'Sitio Web', url: business.websiteUrl } : null,
+        ...customSocials.filter(cs => cs && cs.url && cs.label).map(cs => ({
+            key: `custom:${cs.id}`,
+            icon: cs.icon || '🔗',
+            label: cs.label,
+            url: cs.url
+        }))
+    ].filter(Boolean);
+
+    const sortedSocialEntries = [...allSocialEntries].sort(
+        (a, b) => (b.key === primarySocial ? 1 : 0) - (a.key === primarySocial ? 1 : 0)
+    );
+    const nonWhatsappSocials = sortedSocialEntries.filter(s => s.key !== 'whatsapp');
+    const featuredSocial = nonWhatsappSocials[0] || null;
 
     const todayNum = new Date().getDay();
     const todayHours = getBusinessHoursForDate(business, new Date().toISOString().slice(0, 10));
@@ -116,10 +127,10 @@ export async function renderBusinessHomeView(container) {
                         <span class="home-v2-action-label">Agenda</span>
                     </button>
                 `}
-                ${socialUrl ? `
-                    <a href="${escapeHTML(socialUrl)}" target="_blank" rel="noopener noreferrer" class="home-v2-action-tile ${primarySocial === socialKey ? 'is-primary-social' : ''}">
-                        <span class="home-v2-action-icon">${socialKey === 'facebook' ? '📘' : '📸'}</span>
-                        <span class="home-v2-action-label">${primarySocial === socialKey ? `⭐ ${socialLabel}` : socialLabel}</span>
+                ${featuredSocial ? `
+                    <a href="${escapeHTML(featuredSocial.url)}" target="_blank" rel="noopener noreferrer" class="home-v2-action-tile ${primarySocial === featuredSocial.key ? 'is-primary-social' : ''}">
+                        <span class="home-v2-action-icon">${escapeHTML(featuredSocial.icon)}</span>
+                        <span class="home-v2-action-label">${primarySocial === featuredSocial.key ? `⭐ ${escapeHTML(featuredSocial.label)}` : escapeHTML(featuredSocial.label)}</span>
                     </a>
                 ` : `
                     <button type="button" id="btn-quick-download" class="home-v2-action-tile">
@@ -180,15 +191,11 @@ export async function renderBusinessHomeView(container) {
                     <div class="home-v2-card-meta">
                         ${business.phone ? `Tel: ${escapeHTML(business.phone)}` : (whatsapp ? `WhatsApp: ${whatsapp}` : 'Contacto directo en sala')}
                     </div>
-                    ${(whatsapp || business.instagramUrl || business.facebookUrl) ? `
+                    ${sortedSocialEntries.length > 0 ? `
                         <div class="home-v2-social-links">
-                            ${[
-                                whatsapp ? { key: 'whatsapp', label: '💬 WhatsApp', url: `https://wa.me/52${whatsapp}` } : null,
-                                business.instagramUrl ? { key: 'instagram', label: '📸 Instagram', url: business.instagramUrl } : null,
-                                business.facebookUrl ? { key: 'facebook', label: '📘 Facebook', url: business.facebookUrl } : null
-                            ].filter(Boolean).sort((a, b) => (b.key === primarySocial ? 1 : 0) - (a.key === primarySocial ? 1 : 0)).map(s => `
+                            ${sortedSocialEntries.map(s => `
                                 <a href="${escapeHTML(s.url)}" target="_blank" rel="noopener noreferrer" class="home-v2-social-pill ${s.key === primarySocial ? 'is-primary-social' : ''}">
-                                    ${s.key === primarySocial ? `⭐ ${s.label} (Principal)` : s.label}
+                                    ${s.key === primarySocial ? `⭐ ${escapeHTML(s.icon)} ${escapeHTML(s.label)} (Principal)` : `${escapeHTML(s.icon)} ${escapeHTML(s.label)}`}
                                 </a>
                             `).join('')}
                         </div>
