@@ -1,4 +1,5 @@
-// Página pública principal de la sucursal seleccionada.
+// js/views/businessHomeView.js
+// Página pública principal de la sucursal seleccionada (Diseño v2 Storefront — aislado en #main-content)
 import { store } from '../core/store.js';
 import { tenantManager } from '../core/tenantManager.js';
 import { pwaManager } from '../core/pwaManager.js';
@@ -18,150 +19,133 @@ export async function renderBusinessHomeView(container) {
     if (!business) return;
 
     const showCatalog = tenantManager.isModuleEnabled('publicCatalog', business);
+    const showMachines = tenantManager.isModuleEnabled('machines', business);
     const allProducts = showCatalog ? await catalogsManager.getProductsByBusiness(business.id) : [];
     const activeProducts = allProducts.filter(p => p.status !== 'INACTIVE');
     const showcaseProducts = activeProducts.slice(0, 6);
+
+    const machines = store.getMachines().filter(m => m.status !== 'OUT_OF_ORDER');
+    const prices = machines.map(m => Number(m.hourlyRate || 0)).filter(p => p > 0);
+    const minPrice = prices.length > 0 ? Math.min(...prices) : null;
     const currency = business.currencySymbol || '$';
 
     const isAppInstalled = pwaManager.isAppInstalled();
     const slotDuration = business.slotDuration || 60;
-    const slotLabel = slotDuration === 60 ? 'cada hora' : `cada ${slotDuration} minutos`;
+    const slotLabel = slotDuration === 60 ? '1h' : `${slotDuration} min`;
     const whatsapp = (business.whatsapp || '').replace(/\D/g, '');
     const mapsUrl = mapsLink(business);
+    const socialUrl = business.instagramUrl || business.facebookUrl || '';
+    const socialLabel = business.instagramUrl ? 'Instagram' : (business.facebookUrl ? 'Facebook' : '');
 
-    // Horarios de hoy y semanal
     const todayNum = new Date().getDay();
     const todayHours = getBusinessHoursForDate(business, new Date().toISOString().slice(0, 10));
-    const todayHoursStr = todayHours.closed 
-        ? 'Cerrado hoy' 
-        : `Hoy: ${format12Hour(todayHours.openingTime)} – ${format12Hour(todayHours.closingTime)}`;
+    const todayHoursStr = todayHours.closed
+        ? 'Cerrado hoy'
+        : `${format12Hour(todayHours.openingTime)} – ${format12Hour(todayHours.closingTime)}`;
 
     container.innerHTML = `
-        <section class="business-home animate-fade-in">
-            <div class="business-home-hero">
-                <img class="business-home-image" src="${business.imageUrl || FALLBACK_IMAGE}" alt="${business.name}" referrerpolicy="no-referrer" onerror="this.src='${FALLBACK_IMAGE}'">
-                <div class="business-home-overlay"></div>
-                <div class="business-home-content">
-                    <span class="business-home-badge">${business.logoIcon || '🎮'} ${business.city || 'Sucursal'}</span>
-                    <h1>${business.name}</h1>
-                    <p>${business.tagline || 'Tu espacio para jugar, reservar y disfrutar.'}</p>
-                    <div class="business-home-actions">
-                        <button id="btn-home-book" class="btn btn-primary glow-red">Ver horarios y reservar</button>
+        <section class="home-v2-wrapper animate-fade-in">
+            <!-- Hero Card Storefront -->
+            <div class="home-v2-hero">
+                <img class="home-v2-hero-bg" src="${escapeHTML(business.imageUrl || FALLBACK_IMAGE)}" alt="${escapeHTML(business.name)}" referrerpolicy="no-referrer" onerror="this.src='${FALLBACK_IMAGE}'">
+                <div class="home-v2-hero-overlay"></div>
+                <div class="home-v2-hero-inner">
+                    <div class="home-v2-hero-info">
+                        <div class="home-v2-status-pill ${todayHours.closed ? 'is-closed' : 'is-open'}">
+                            <span>${todayHours.closed ? '🔴 Cerrado hoy' : `🟢 Abierto hoy • ${todayHoursStr}`}</span>
+                        </div>
+                        <h1 class="home-v2-title">${escapeHTML(business.logoIcon || '🕹️')} ${escapeHTML(business.name)}</h1>
+                        <p class="home-v2-tagline">${escapeHTML(business.tagline || 'Tu espacio para jugar, reservar y disfrutar.')}</p>
+                        <div class="home-v2-meta-chips">
+                            ${machines.length > 0 ? `<span class="home-v2-chip">🕹️ ${machines.length} máquina${machines.length === 1 ? '' : 's'}</span>` : ''}
+                            ${minPrice !== null ? `<span class="home-v2-chip is-price">Desde ${currency}${minPrice}/h</span>` : ''}
+                            <span class="home-v2-chip">⏱️ Turnos ${slotLabel}</span>
+                            ${business.city ? `<span class="home-v2-chip">📍 ${escapeHTML(business.city)}</span>` : ''}
+                        </div>
+                    </div>
+
+                    <div class="home-v2-hero-cta">
+                        <button type="button" id="btn-home-book" class="btn btn-primary glow-red home-v2-btn-main">
+                            📅 Reservar turno ahora
+                        </button>
                         ${!isAppInstalled ? `
-                            <button id="btn-home-download" class="btn btn-outline" style="border-color:var(--color-neon-cyan); color:var(--color-neon-cyan); font-weight:700;">📲 Descargar App</button>
+                            <button type="button" id="btn-home-download" class="btn btn-outline home-v2-btn-sub">
+                                📲 Instalar App del local
+                            </button>
                         ` : ''}
-                        <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Ver ubicación</a>
                     </div>
                 </div>
             </div>
 
-            ${!isAppInstalled ? `
-                <!-- Banner Promocional de Descarga de App PWA -->
-                <div class="business-home-pwa-cta" style="margin: 24px auto 0 auto; max-width: 1200px; padding: 18px 24px; background: linear-gradient(135deg, rgba(0, 229, 255, 0.1) 0%, rgba(8, 140, 79, 0.15) 100%); border: 1px solid var(--color-neon-cyan); border-radius: var(--radius-md); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; box-shadow: 0 0 20px rgba(0, 229, 255, 0.12);">
-                    <div style="display: flex; align-items: center; gap: 14px;">
-                        <span style="font-size: 2.2rem; filter: drop-shadow(0 0 10px var(--color-neon-cyan));">📲</span>
-                        <div>
-                            <strong style="color: #ffffff; font-size: 1.05rem; display: block; font-family: var(--font-heading); letter-spacing: 0.5px;">
-                                DESCARGA LA APP EXCLUSIVA DE ${business.name.toUpperCase()}
-                            </strong>
-                            <p style="margin: 2px 0 0 0; font-size: 0.82rem; color: var(--text-secondary);">
-                                Instala la PWA en tu celular para apartar turnos en 1 clic, recibir retos de Arena Versus y mostrar tu pase digital.
-                            </p>
-                        </div>
-                    </div>
-                    <button type="button" class="btn btn-primary glow-cyan" id="btn-banner-download-pwa" style="border-radius: var(--radius-full); padding: 9px 20px; font-weight: 800; font-size: 0.88rem; white-space: nowrap;">
-                        <span>📲 Obtener Enlace & Descargar</span>
+            <!-- Barra de Atajos Rápidos (4 botones en 1 fila) -->
+            <div class="home-v2-quick-actions">
+                <a href="${escapeHTML(mapsUrl)}" target="_blank" rel="noopener noreferrer" class="home-v2-action-tile">
+                    <span class="home-v2-action-icon">📍</span>
+                    <span class="home-v2-action-label">Mapa</span>
+                </a>
+                ${whatsapp ? `
+                    <a href="https://wa.me/52${whatsapp}" target="_blank" rel="noopener noreferrer" class="home-v2-action-tile">
+                        <span class="home-v2-action-icon">💬</span>
+                        <span class="home-v2-action-label">WhatsApp</span>
+                    </a>
+                ` : `
+                    <button type="button" id="btn-quick-availability" class="home-v2-action-tile">
+                        <span class="home-v2-action-icon">📅</span>
+                        <span class="home-v2-action-label">Horarios</span>
                     </button>
-                </div>
-            ` : ''}
-
-            <div class="business-home-info-grid">
-                <article class="business-info-card">
-                    <span class="business-info-icon">📍</span>
-                    <div>
-                        <small>UBICACIÓN</small>
-                        <strong>${business.address || business.city || 'Dirección por confirmar'}</strong>
-                        ${business.city ? `<span>${business.city}</span>` : ''}
-                    </div>
-                </article>
-                <article class="business-info-card">
-                    <span class="business-info-icon">🕒</span>
-                    <div style="width: 100%;">
-                        <small>HORARIO</small>
-                        <strong>${todayHoursStr}</strong>
-                        <details style="margin-top: 5px; cursor: pointer; font-size: 0.82rem; color: var(--text-muted);">
-                            <summary style="outline: none; color: var(--piu-cyan);">Ver horarios semanales</summary>
-                            <div style="margin-top: 6px; display: grid; gap: 4px; border-top: 1px dashed rgba(255,255,255,0.1); padding-top: 6px;">
-                                ${DAYS_OF_WEEK.map(day => {
-                                    const dayConfig = business.operatingHours?.[day.id] || business.operatingHours?.[String(day.id)] || {
-                                        open: business.openingTime || '11:00',
-                                        close: business.closingTime || '22:00',
-                                        closed: false
-                                    };
-                                    const isCurrentDay = day.id === todayNum;
-                                    const boldStyle = isCurrentDay ? 'color: var(--color-neon-lime); font-weight: bold;' : '';
-                                    const hoursText = dayConfig.closed ? 'Cerrado' : `${format12Hour(dayConfig.open)} - ${format12Hour(dayConfig.close)}`;
-                                    return `
-                                        <div style="display: flex; justify-content: space-between; ${boldStyle}">
-                                            <span>${day.name}:</span>
-                                            <span>${hoursText}</span>
-                                        </div>
-                                    `;
-                                }).join('')}
-                            </div>
-                        </details>
-                        <span style="display: block; margin-top: 4px;">Reservas ${slotLabel}</span>
-                    </div>
-                </article>
-                <article class="business-info-card">
-                    <span class="business-info-icon">📱</span>
-                    <div>
-                        <small>CONTACTO</small>
-                        <strong>${business.phone || (whatsapp ? `WhatsApp ${whatsapp}` : 'Contacto por confirmar')}</strong>
-                        ${whatsapp ? `<a href="https://wa.me/52${whatsapp}" target="_blank" rel="noopener noreferrer">Enviar WhatsApp</a>` : ''}
-                    </div>
-                </article>
+                `}
+                ${showMachines ? `
+                    <button type="button" id="btn-quick-machines" class="home-v2-action-tile">
+                        <span class="home-v2-action-icon">🕹️</span>
+                        <span class="home-v2-action-label">Máquinas</span>
+                    </button>
+                ` : `
+                    <button type="button" id="btn-quick-book-alt" class="home-v2-action-tile">
+                        <span class="home-v2-action-icon">📅</span>
+                        <span class="home-v2-action-label">Agenda</span>
+                    </button>
+                `}
+                ${socialUrl ? `
+                    <a href="${escapeHTML(socialUrl)}" target="_blank" rel="noopener noreferrer" class="home-v2-action-tile">
+                        <span class="home-v2-action-icon">📱</span>
+                        <span class="home-v2-action-label">${socialLabel}</span>
+                    </a>
+                ` : `
+                    <button type="button" id="btn-quick-download" class="home-v2-action-tile">
+                        <span class="home-v2-action-icon">📲</span>
+                        <span class="home-v2-action-label">App</span>
+                    </button>
+                `}
             </div>
-            
-            ${business.rules ? `
-                <section class="business-home-rules" style="margin: 40px auto 0 auto; padding: 24px; background: rgba(255, 255, 255, 0.02); border: 1px dashed rgba(255, 255, 255, 0.15); border-radius: var(--radius-md); text-align: left; max-width: 1200px;">
-                    <div style="display:flex; align-items:center; gap:10px; margin-bottom: 16px; border-bottom: 1px solid var(--border-color); padding-bottom: 10px;">
-                        <span style="font-size: 1.5rem;">📜</span>
-                        <h3 style="margin:0; font-family:var(--font-heading); color:#ffffff; font-size: 1.2rem; letter-spacing: 1.5px;">REGLAMENTO INTERNO DE LA SALA</h3>
-                    </div>
-                    <div style="color:var(--text-secondary); font-size:0.92rem; line-height: 1.6; white-space: pre-line; padding: 4px 8px;">${business.rules}</div>
-                </section>
-            ` : ''}
 
+            <!-- Vitrina de Productos (solo si existen productos activos) -->
             ${showCatalog && showcaseProducts.length > 0 ? `
-                <section class="business-home-catalog" style="margin: 36px auto 0 auto; max-width: 1200px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:16px;">
+                <section class="home-v2-section">
+                    <div class="home-v2-section-head">
                         <div>
-                            <span class="section-kicker" style="display:block;">PRODUCTOS EN SALA</span>
-                            <h2 style="margin:2px 0 0 0; font-family:var(--font-heading); color:#ffffff;">🛍️ Catálogo de ${escapeHTML(business.name)}</h2>
+                            <h2 class="home-v2-section-title">🛍️ Disponible en sala</h2>
+                            <p class="home-v2-section-sub">Bebidas, fichas y artículos del local</p>
                         </div>
-                        <button type="button" id="btn-home-view-catalog" class="btn btn-outline btn-sm" style="border-color:var(--color-neon-lime); color:var(--color-neon-lime); font-weight:700;">
-                            Ver Catálogo Completo (${activeProducts.length}) →
+                        <button type="button" id="btn-home-view-catalog" class="home-v2-link-btn">
+                            Ver todo (${activeProducts.length}) →
                         </button>
                     </div>
-                    <div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:14px;">
+                    <div class="home-v2-products-track">
                         ${showcaseProducts.map(p => `
-                            <article class="settings-card" style="padding:0; overflow:hidden; display:flex; flex-direction:column; border:1px solid ${p.featured ? 'rgba(104,242,5,0.4)' : 'var(--border-color)'};">
+                            <article class="home-v2-product-card ${p.featured ? 'is-featured' : ''}">
                                 ${p.imageUrl ? `
-                                    <div style="width:100%; height:130px; background:var(--bg-dark-700); overflow:hidden;">
-                                        <img src="${escapeHTML(p.imageUrl)}" alt="${escapeHTML(p.name)}" referrerpolicy="no-referrer" style="width:100%; height:100%; object-fit:cover;" onerror="this.style.display='none'">
+                                    <div class="home-v2-product-media">
+                                        <img src="${escapeHTML(p.imageUrl)}" alt="${escapeHTML(p.name)}" referrerpolicy="no-referrer" onerror="this.style.display='none'">
                                     </div>
                                 ` : `
-                                    <div style="width:100%; height:90px; background:linear-gradient(135deg, rgba(2,56,89,0.45) 0%, rgba(1,38,35,0.75) 100%); display:flex; align-items:center; justify-content:center; font-size:2.4rem;">
-                                        ${escapeHTML(p.icon || '🛍️')}
+                                    <div class="home-v2-product-icon-box">
+                                        <span>${escapeHTML(p.icon || '🛍️')}</span>
                                     </div>
                                 `}
-                                <div style="padding:12px 14px;">
-                                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
-                                        <strong style="color:#ffffff; font-size:0.95rem;">${escapeHTML(p.name)}</strong>
-                                        <span style="font-family:var(--font-mono); font-weight:800; color:var(--color-neon-lime);">${currency}${Number(p.price || 0).toFixed(2)}</span>
-                                    </div>
-                                    ${p.description ? `<p style="margin:5px 0 0 0; font-size:0.78rem; color:var(--text-muted);">${escapeHTML(p.description)}</p>` : ''}
+                                <div class="home-v2-product-body">
+                                    <div class="home-v2-product-name" title="${escapeHTML(p.name)}">${escapeHTML(p.name)}</div>
+                                    ${p.description ? `<div class="home-v2-product-desc">${escapeHTML(p.description)}</div>` : ''}
+                                    <div class="home-v2-product-price">${currency}${Number(p.price || 0).toFixed(2)}</div>
                                 </div>
                             </article>
                         `).join('')}
@@ -169,24 +153,67 @@ export async function renderBusinessHomeView(container) {
                 </section>
             ` : ''}
 
-            <section class="business-home-details">
-                <div>
-                    <span class="section-kicker">INFORMACIÓN DEL LOCAL</span>
-                    <h2>Todo listo para tu próxima sesión</h2>
-                    <p>Consulta la disponibilidad de las máquinas y elige un intervalo de reserva configurado para esta sucursal.</p>
-                </div>
-                <div class="business-home-detail-actions">
-                    <button id="btn-home-availability" class="btn btn-secondary">Ir a la vista de reservas</button>
-                    ${business.instagramUrl ? `<a href="${business.instagramUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Instagram</a>` : ''}
-                    ${business.facebookUrl ? `<a href="${business.facebookUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline">Facebook</a>` : ''}
-                </div>
-            </section>
+            <!-- Tarjetas prácticas: Ubicación/Contacto y Horarios Semanales -->
+            <div class="home-v2-info-grid">
+                <article class="home-v2-card">
+                    <div class="home-v2-card-kicker">📍 UBICACIÓN Y CONTACTO</div>
+                    <div class="home-v2-card-main">${escapeHTML(business.address || business.city || 'Dirección por confirmar')}</div>
+                    <div class="home-v2-card-meta">
+                        ${business.phone ? `Tel: ${escapeHTML(business.phone)}` : (whatsapp ? `WhatsApp: ${whatsapp}` : 'Contacto directo en sala')}
+                    </div>
+                    ${(business.instagramUrl || business.facebookUrl) ? `
+                        <div class="home-v2-social-links">
+                            ${business.instagramUrl ? `<a href="${escapeHTML(business.instagramUrl)}" target="_blank" rel="noopener noreferrer" class="home-v2-social-pill">Instagram</a>` : ''}
+                            ${business.facebookUrl ? `<a href="${escapeHTML(business.facebookUrl)}" target="_blank" rel="noopener noreferrer" class="home-v2-social-pill">Facebook</a>` : ''}
+                        </div>
+                    ` : ''}
+                </article>
+
+                <details class="home-v2-card home-v2-details">
+                    <summary class="home-v2-details-summary">
+                        <div>
+                            <div class="home-v2-card-kicker">🕒 HORARIOS DE LA SEMANA</div>
+                            <div class="home-v2-card-main">${todayHours.closed ? 'Cerrado hoy' : `Hoy: ${todayHoursStr}`}</div>
+                        </div>
+                        <span class="home-v2-details-toggle">Ver ▾</span>
+                    </summary>
+                    <div class="home-v2-week-list">
+                        ${DAYS_OF_WEEK.map(day => {
+                            const dayConfig = business.operatingHours?.[day.id] || business.operatingHours?.[String(day.id)] || {
+                                open: business.openingTime || '11:00',
+                                close: business.closingTime || '22:00',
+                                closed: false
+                            };
+                            const isCurrentDay = day.id === todayNum;
+                            const hoursText = dayConfig.closed ? 'Cerrado' : `${format12Hour(dayConfig.open)} – ${format12Hour(dayConfig.close)}`;
+                            return `
+                                <div class="home-v2-week-row ${isCurrentDay ? 'is-today' : ''}">
+                                    <span>${day.name}</span>
+                                    <span>${hoursText}</span>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                </details>
+            </div>
+
+            ${business.rules ? `
+                <details class="home-v2-card home-v2-details">
+                    <summary class="home-v2-details-summary">
+                        <div class="home-v2-card-kicker" style="margin:0;">📜 REGLAMENTO INTERNO DE LA SALA</div>
+                        <span class="home-v2-details-toggle">Leer ▾</span>
+                    </summary>
+                    <div class="home-v2-rules-text">${escapeHTML(business.rules)}</div>
+                </details>
+            ` : ''}
         </section>
     `;
 
     container.querySelector('#btn-home-book')?.addEventListener('click', () => store.setCurrentView('DAY'));
     container.querySelector('#btn-home-download')?.addEventListener('click', () => store.setCurrentView('DOWNLOAD'));
-    container.querySelector('#btn-banner-download-pwa')?.addEventListener('click', () => store.setCurrentView('DOWNLOAD'));
-    container.querySelector('#btn-home-availability')?.addEventListener('click', () => store.setCurrentView('DAY'));
+    container.querySelector('#btn-quick-availability')?.addEventListener('click', () => store.setCurrentView('DAY'));
+    container.querySelector('#btn-quick-book-alt')?.addEventListener('click', () => store.setCurrentView('DAY'));
+    container.querySelector('#btn-quick-machines')?.addEventListener('click', () => store.setCurrentView('MACHINES'));
+    container.querySelector('#btn-quick-download')?.addEventListener('click', () => store.setCurrentView('DOWNLOAD'));
     container.querySelector('#btn-home-view-catalog')?.addEventListener('click', () => store.setCurrentView('CATALOG'));
 }
