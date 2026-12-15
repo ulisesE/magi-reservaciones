@@ -9,12 +9,13 @@ class ModalManager {
     }
 
     init() {
-        if (!document.getElementById('modal-root')) {
-            const root = document.createElement('div');
+        let root = document.getElementById('modal-root');
+        if (!root) {
+            root = document.createElement('div');
             root.id = 'modal-root';
-            root.className = 'modal-root';
             document.body.appendChild(root);
         }
+        root.className = 'modal-root';
 
         // Listener global de tecla Escape
         window.addEventListener('keydown', (e) => {
@@ -31,10 +32,13 @@ class ModalManager {
      * Abre un modal con título, contenido HTML y acciones
      */
     open({ title, icon = '🕹️', contentHtml, footerHtml = '', maxWidth = '560px', onClose = null }) {
-        this.close(); // Cerrar modal anterior si había uno
-
         const root = document.getElementById('modal-root');
-        
+        if (root) {
+            root.className = 'modal-root';
+            root.innerHTML = ''; // Limpiar cualquier modal previo o en cierre de forma inmediata
+        }
+        this.activeModal = null;
+
         const modalEl = document.createElement('div');
         modalEl.className = 'modal-backdrop animate-fade-in';
         modalEl.setAttribute('role', 'dialog');
