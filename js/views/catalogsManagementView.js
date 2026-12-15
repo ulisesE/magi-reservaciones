@@ -83,6 +83,28 @@ export async function renderCatalogsManagementView(container) {
         });
     });
 
+    container.querySelectorAll('.btn-clone-product').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const prod = products.find(p => p.id === btn.dataset.id);
+            if (!prod) return;
+            const cloned = {
+                ...prod,
+                id: null,
+                isClone: true,
+                name: `${prod.name} (Copia)`,
+                imageUrl: '',
+                variants: Array.isArray(prod.variants)
+                    ? prod.variants.map((v, i) => ({
+                        ...v,
+                        id: `var_${Date.now()}_${i}`,
+                        sizes: Array.isArray(v.sizes) ? [...v.sizes] : []
+                    }))
+                    : []
+            };
+            openProductModal(business.id, cloned, container);
+        });
+    });
+
     container.querySelectorAll('.btn-delete-product').forEach(btn => {
         btn.addEventListener('click', async () => {
             if (confirm("¿Estás seguro de eliminar este producto del catálogo público?")) {
@@ -262,8 +284,9 @@ function renderCatalogContent(tab, features, gameVersions, businesses, currentBu
                                         <td>${p.featured ? '<span class="badge badge-success">⭐ En Inicio</span>' : '<span style="color:var(--text-muted); font-size:0.78rem;">Solo Catálogo</span>'}</td>
                                         <td><span class="badge ${isActive ? 'badge-success' : 'badge-danger'}">${isActive ? 'ACTIVO' : 'OCULTO'}</span></td>
                                         <td>
-                                            <div style="display:flex; gap:6px;">
+                                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
                                                 <button type="button" class="btn btn-outline btn-xs btn-edit-product" data-id="${escapeHTML(p.id)}">✏️ Editar</button>
+                                                <button type="button" class="btn btn-outline btn-xs btn-clone-product" data-id="${escapeHTML(p.id)}" style="border-color:var(--piu-cyan); color:var(--piu-cyan);" title="Clonar producto para cambiar solo nombre e imagen">📋 Clonar</button>
                                                 <button type="button" class="btn btn-danger btn-xs btn-delete-product" data-id="${escapeHTML(p.id)}" title="Eliminar producto">🗑️</button>
                                             </div>
                                         </td>
@@ -1054,7 +1077,8 @@ function openConfigureTiersModal(business, mainContainer) {
 }
 
 function openProductModal(businessId, product = null, mainContainer) {
-    const isEdit = !!product;
+    const isClone = !!product?.isClone;
+    const isEdit = !!product && !isClone;
     const PRODUCT_ICONS = ['🥤', '🍿', '🍫', '🪙', '🕹️', '👕', '🧥', '🏆', '🛍️', '⚡', '☕', '📦'];
     const ALL_SIZES = ['XS', 'CH', 'M', 'G', 'XG', 'XXG'];
     const initialCat = product?.category || 'producto';
@@ -1152,12 +1176,20 @@ function openProductModal(businessId, product = null, mainContainer) {
     `;
 
     const modalEl = modal.open({
-        title: isEdit ? `Editar Producto: ${product.name}` : 'Agregar Producto al Catálogo',
-        icon: '🛍️',
+        title: isClone ? `Clonar Producto (cambia nombre e imagen)` : (isEdit ? `Editar Producto: ${product.name}` : 'Agregar Producto al Catálogo'),
+        icon: isClone ? '📋' : '🛍️',
         contentHtml,
         footerHtml,
         maxWidth: '580px'
     });
+
+    if (isClone) {
+        setTimeout(() => {
+            const nameInp = modalEl.querySelector('#prod-name');
+            nameInp?.focus();
+            nameInp?.select();
+        }, 50);
+    }
 
     const renderVariantsUI = () => {
         const listEl = modalEl.querySelector('#variants-list-container');
@@ -1261,7 +1293,7 @@ function openProductModal(businessId, product = null, mainContainer) {
         }
         try {
             await catalogsManager.saveProduct(businessId, {
-                ...(product ? { id: product.id } : {}),
+                ...(isEdit ? { id: product.id } : {}),
                 name,
                 category,
                 price: parseFloat(modalEl.querySelector('#prod-price').value) || 0,
