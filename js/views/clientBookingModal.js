@@ -13,7 +13,7 @@ import { escapeHTML } from '../core/securityUtils.js';
 /**
  * Abre el modal para solicitar o agendar una reservación
  */
-export function openBookingModal({ machineId = null, date = null, startTime = null } = {}) {
+export function openBookingModal({ machineId = null, date = null, startTime = null, durationMinutes: initialDuration = null } = {}) {
     const business = store.currentBusiness;
     const machines = store.getActiveMachines();
     const isStaff = authManager.isStaff();
@@ -437,7 +437,7 @@ export function openBookingModal({ machineId = null, date = null, startTime = nu
 
     modalEl.querySelector('#book-time').addEventListener('change', updateDurationOptions);
 
-    renderDurationChips(selectedSlot?.start || defaultStartTime, selectedDuration);
+    renderDurationChips(selectedSlot?.start || defaultStartTime, initialDuration || selectedDuration);
     updateCost();
 
     // Autocompletado de Clientes para el Encargado/Superusuario

@@ -3231,4 +3231,208 @@
     }
 }
 
+/* ==========================================================================
+   PoC MATRIZ 100% SIN SCROLL (VISTA DÍA)
+   ========================================================================== */
+.m100-hint {
+    font-size: 0.76rem;
+    color: var(--text-muted);
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border-color);
+    background: rgba(104, 242, 5, 0.05);
+}
+
+.m100-grid {
+    display: grid;
+    width: 100%;
+    grid-auto-rows: minmax(42px, auto);
+    background: var(--bg-dark-800);
+}
+
+.m100-corner {
+    padding: 8px 4px;
+    font-size: 0.7rem;
+    font-weight: 800;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--bg-dark-900);
+}
+
+.m100-mach-head {
+    padding: 8px 4px;
+    text-align: center;
+    border-bottom: 1px solid var(--border-color);
+    border-left: 1px solid var(--border-color);
+    background: var(--bg-dark-900);
+    min-width: 0;
+}
+
+.m100-mach-name {
+    font-size: 0.78rem;
+    font-weight: 800;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.m100-mach-rate {
+    font-size: 0.7rem;
+    font-family: var(--font-mono);
+    color: var(--color-neon-lime);
+}
+
+.m100-mach-head.is-maint .m100-mach-rate {
+    color: var(--color-neon-gold);
+}
+
+.m100-time-cell {
+    padding: 4px;
+    font-size: 0.72rem;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    background: rgba(0, 0, 0, 0.25);
+}
+
+.m100-maint-block {
+    margin: 2px;
+    border-radius: 10px;
+    border: 1px dashed var(--border-color);
+    background: rgba(255, 255, 255, 0.02);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    opacity: 0.6;
+    font-size: 0.75rem;
+}
+
+.m100-booking-card {
+    margin: 2px;
+    padding: 6px;
+    border-radius: 10px;
+    border: 1px solid rgba(0, 240, 255, 0.35);
+    background: rgba(2, 56, 89, 0.65);
+    color: #ffffff;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+    min-width: 0;
+    cursor: pointer;
+}
+
+.m100-booking-card.is-reserved {
+    border-color: rgba(255, 184, 0, 0.45);
+    background: rgba(255, 184, 0, 0.14);
+}
+
+.m100-booking-name {
+    font-size: 0.76rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    width: 100%;
+}
+
+.m100-booking-dur {
+    font-size: 0.68rem;
+    font-family: var(--font-mono);
+    color: var(--text-muted);
+}
+
+.m100-slot-free {
+    margin: 2px;
+    border-radius: 8px;
+    border: 1px dashed rgba(255, 255, 255, 0.12);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.m100-slot-free:hover {
+    border-color: var(--color-neon-lime);
+    background: rgba(104, 242, 5, 0.1);
+    color: var(--color-neon-lime);
+}
+
+.m100-selected-range {
+    margin: 2px;
+    padding: 6px;
+    border-radius: 10px;
+    border: 1px solid var(--color-neon-lime);
+    background: var(--color-neon-lime);
+    color: #05130a;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    cursor: pointer;
+    min-width: 0;
+}
+
+.m100-sel-dur {
+    font-size: 0.78rem;
+    font-weight: 800;
+}
+
+.m100-sel-time {
+    font-size: 0.66rem;
+    font-family: var(--font-mono);
+    font-weight: 700;
+}
+
+.m100-sticky-bar {
+    position: sticky;
+    bottom: 8px;
+    z-index: 20;
+    margin: 10px;
+    padding: 10px 14px;
+    border-radius: 14px;
+    background: rgba(1, 24, 22, 0.96);
+    border: 1px solid var(--color-neon-lime);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.m100-sticky-info {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.82rem;
+    color: #ffffff;
+}
+
+.m100-sticky-info span {
+    font-size: 0.75rem;
+    color: var(--color-neon-lime);
+    font-family: var(--font-mono);
+}
+
+.m100-sticky-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+
 

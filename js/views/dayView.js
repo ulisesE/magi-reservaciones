@@ -21,6 +21,11 @@ import { toast } from '../components/toast.js';
 import { escapeHTML } from '../core/securityUtils.js';
 
 let currentMachineFilter = 'ALL';
+let pocRangeSelection = null; // { machineId, date, startIdx, endIdx }
+
+function isMatrix100Mode() {
+    try { return localStorage.getItem('piu_day_matrix100_poc') === 'true'; } catch (e) { return false; }
+}
 
 export function renderDayView(container) {
     const business = store.currentBusiness;
@@ -28,6 +33,11 @@ export function renderDayView(container) {
     const activeMachines = machines.filter(m => m.status !== 'OUT_OF_ORDER');
     const selectedDate = store.selectedDate || formatDateKey(new Date());
     const isStaff = authManager.isStaff();
+    const useMatrix100 = isMatrix100Mode();
+
+    if (pocRangeSelection && pocRangeSelection.date !== selectedDate) {
+        pocRangeSelection = null;
+    }
 
     // Validar si el filtro actual sigue existiendo en las máquinas activas
     if (currentMachineFilter !== 'ALL' && !activeMachines.some(m => m.id === currentMachineFilter)) {
@@ -102,13 +112,24 @@ export function renderDayView(container) {
                             </button>
                         `).join('')}
                     </div>
-                    ${isStaff ? `
-                        <button class="btn btn-outline btn-xs" id="btn-day-reorder-mach" style="border-radius:var(--radius-full); padding:5px 12px; font-size:0.75rem; border-color:var(--color-neon-cyan); color:var(--color-neon-cyan); font-weight:700; display:inline-flex; align-items:center; gap:5px;" title="Reordenar las columnas de máquinas en este día">
-                            <span>⇅ Reordenar Columnas</span>
+                    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <button class="btn btn-outline btn-xs" id="btn-toggle-matrix100" style="border-radius:var(--radius-full); padding:5px 12px; font-size:0.75rem; border-color:${useMatrix100 ? 'var(--color-neon-lime)' : 'var(--border-color)'}; color:${useMatrix100 ? 'var(--color-neon-lime)' : 'var(--text-main)'}; font-weight:700; display:inline-flex; align-items:center; gap:5px;" title="Alternar entre Matriz 100% sin scroll (PoC) y Tabla Clásica">
+                            <span>${useMatrix100 ? '📋 Vista Clásica' : '✨ Probar Matriz 100% (PoC)'}</span>
                         </button>
-                    ` : ''}
+                        ${isStaff ? `
+                            <button class="btn btn-outline btn-xs" id="btn-day-reorder-mach" style="border-radius:var(--radius-full); padding:5px 12px; font-size:0.75rem; border-color:var(--color-neon-cyan); color:var(--color-neon-cyan); font-weight:700; display:inline-flex; align-items:center; gap:5px;" title="Reordenar las columnas de máquinas en este día">
+                                <span>⇅ Reordenar Columnas</span>
+                            </button>
+                        ` : ''}
+                    </div>
                 </div>
-            ` : ''}
+            ` : `
+                <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
+                    <button class="btn btn-outline btn-xs" id="btn-toggle-matrix100" style="border-radius:var(--radius-full); padding:5px 12px; font-size:0.75rem; border-color:${useMatrix100 ? 'var(--color-neon-lime)' : 'var(--border-color)'}; color:${useMatrix100 ? 'var(--color-neon-lime)' : 'var(--text-main)'}; font-weight:700;">
+                        <span>${useMatrix100 ? '📋 Vista Clásica' : '✨ Probar Matriz 100% (PoC)'}</span>
+                    </button>
+                </div>
+            `}
 
             <!-- Grid Horas x Máquinas -->
             <div class="grid-container-card">
@@ -127,7 +148,7 @@ export function renderDayView(container) {
                         <h3>No hay máquinas registradas en esta sucursal</h3>
                         <p>Agrega máquinas desde la pestaña "Máquinas" para habilitar las reservaciones.</p>
                     </div>
-                ` : `
+                ` : useMatrix100 ? renderMatrix100Grid(displayedMachines, slots, dayReservations, business, selectedDate, openingTime, closingTime) : `
                     <div class="matrix-table-responsive">
                         <table class="grid-matrix-table">
                             <thead>
@@ -268,6 +289,14 @@ export function renderDayView(container) {
         openReorderMachinesModal(container);
     });
 
+    // Toggle Matriz 100% PoC
+    container.querySelector('#btn-toggle-matrix100')?.addEventListener('click', () => {
+        const next = !isMatrix100Mode();
+        try { localStorage.setItem('piu_day_matrix100_poc', String(next)); } catch (e) {}
+        pocRangeSelection = null;
+        renderDayView(container);
+    });
+
     // Evento Click en Slot Libre -> Abrir Modal de Reservación con máquina, fecha y hora precargadas
     const availableSlots = container.querySelectorAll('.cell-available');
     availableSlots.forEach(cell => {
@@ -280,7 +309,7 @@ export function renderDayView(container) {
     });
 
     // Evento Click en Slot Ocupado -> Abrir Detalles / Gestión de Reserva
-    const occupiedSlots = container.querySelectorAll('.cell-slot[data-res-id]');
+    const occupiedSlots = container.querySelectorAll('.cell-slot[data-res-id], .m100-booking-card[data-res-id]');
     occupiedSlots.forEach(cell => {
         cell.addEventListener('click', () => {
             const resId = cell.dataset.resId;
@@ -288,6 +317,67 @@ export function renderDayView(container) {
             if (reservation) {
                 openReservationDetailModal(reservation);
             }
+        });
+    });
+
+    // Eventos Matriz 100% PoC (Selección de rango en 2 toques)
+    container.querySelectorAll('.m100-slot-free, .m100-selected-range').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const machineId = btn.dataset.machineId;
+            const slotIdx = parseInt(btn.dataset.slotIdx, 10);
+            if (isNaN(slotIdx)) return;
+
+            if (!pocRangeSelection || pocRangeSelection.machineId !== machineId || pocRangeSelection.date !== selectedDate) {
+                pocRangeSelection = { machineId, date: selectedDate, startIdx: slotIdx, endIdx: slotIdx };
+                renderDayView(container);
+                return;
+            }
+            if (pocRangeSelection.startIdx === slotIdx && pocRangeSelection.endIdx === slotIdx) {
+                pocRangeSelection = null;
+                renderDayView(container);
+                return;
+            }
+
+            const min = Math.min(pocRangeSelection.startIdx, slotIdx);
+            const max = Math.max(pocRangeSelection.startIdx, slotIdx);
+            // Verificar que no haya una reserva ocupada en medio del rango
+            let hasConflict = false;
+            for (let i = min; i <= max; i++) {
+                const s = slots[i];
+                if (!s) { hasConflict = true; break; }
+                const occupied = dayReservations.some(res =>
+                    res.machineId === machineId &&
+                    isOverlapping(s.start, s.end, res.startTime, res.endTime, openingTime, closingTime)
+                );
+                if (occupied) { hasConflict = true; break; }
+            }
+
+            pocRangeSelection = hasConflict
+                ? { machineId, date: selectedDate, startIdx: slotIdx, endIdx: slotIdx }
+                : { machineId, date: selectedDate, startIdx: min, endIdx: max };
+            renderDayView(container);
+        });
+    });
+
+    container.querySelector('#m100-clear-btn')?.addEventListener('click', () => {
+        pocRangeSelection = null;
+        renderDayView(container);
+    });
+
+    container.querySelector('#m100-book-btn')?.addEventListener('click', () => {
+        if (!pocRangeSelection) return;
+        const startSlot = slots[pocRangeSelection.startIdx];
+        const endSlot = slots[pocRangeSelection.endIdx];
+        if (!startSlot || !endSlot) return;
+        const slotDur = business.slotDuration || 60;
+        const durationMinutes = (pocRangeSelection.endIdx - pocRangeSelection.startIdx + 1) * slotDur;
+        const targetMachineId = pocRangeSelection.machineId;
+        pocRangeSelection = null;
+        openBookingModal({
+            machineId: targetMachineId,
+            date: selectedDate,
+            startTime: startSlot.start,
+            durationMinutes
         });
     });
 }
@@ -441,4 +531,134 @@ function openReservationDetailModal(reservation) {
             }
         }
     });
+}
+
+function renderMatrix100Grid(displayedMachines, slots, dayReservations, business, selectedDate, openingTime, closingTime) {
+    if (!slots || slots.length === 0) return '';
+    const slotDur = business?.slotDuration || 60;
+    const currency = business?.currencySymbol || '$';
+    const colCount = displayedMachines.length;
+    const gridStyle = `grid-template-columns: 48px repeat(${colCount}, minmax(0, 1fr));`;
+
+    let itemsHtml = `<div class="m100-corner">HR</div>`;
+    displayedMachines.forEach(m => {
+        const isMaint = m.status === 'MAINTENANCE';
+        itemsHtml += `
+            <div class="m100-mach-head ${isMaint ? 'is-maint' : ''}">
+                <div class="m100-mach-name" title="${escapeHTML(m.name)}">${escapeHTML(m.name)}</div>
+                <div class="m100-mach-rate">${isMaint ? 'Taller' : `${currency}${m.hourlyRate}/h`}</div>
+            </div>
+        `;
+    });
+
+    slots.forEach((slot, rowIdx) => {
+        const shortTime = format12Hour(slot.start).replace(':00 ', '').replace(' AM', 'a').replace(' PM', 'p').replace(' ', '');
+        itemsHtml += `
+            <div class="m100-time-cell" style="grid-column:1; grid-row:${rowIdx + 2};">
+                <span>${shortTime}</span>
+            </div>
+        `;
+    });
+
+    displayedMachines.forEach((m, mIdx) => {
+        const col = mIdx + 2;
+        if (m.status === 'MAINTENANCE') {
+            itemsHtml += `
+                <div class="m100-maint-block" style="grid-column:${col}; grid-row:2 / span ${slots.length};">
+                    <span>🔧</span>
+                    <small>Taller</small>
+                </div>
+            `;
+            return;
+        }
+
+        let sIdx = 0;
+        while (sIdx < slots.length) {
+            const slot = slots[sIdx];
+            const res = dayReservations.find(r =>
+                r.machineId === m.id &&
+                isOverlapping(slot.start, slot.end, r.startTime, r.endTime, openingTime, closingTime)
+            );
+
+            if (res) {
+                let span = 1;
+                while (sIdx + span < slots.length) {
+                    const nextSlot = slots[sIdx + span];
+                    if (isOverlapping(nextSlot.start, nextSlot.end, res.startTime, res.endTime, openingTime, closingTime)) {
+                        span++;
+                    } else {
+                        break;
+                    }
+                }
+                const isPending = res.status === 'PENDING';
+                const durText = formatDuration(res.durationMinutes || span * slotDur);
+                itemsHtml += `
+                    <button type="button" class="m100-booking-card ${isPending ? 'is-reserved' : 'is-confirmed'}" data-res-id="${escapeHTML(res.id)}" style="grid-column:${col}; grid-row:${sIdx + 2} / span ${span};" title="${escapeHTML(res.clientName)} (${res.startTime} - ${res.endTime})">
+                        <span class="m100-booking-name">${escapeHTML(res.clientName)}</span>
+                        <span class="m100-booking-dur">${durText}</span>
+                    </button>
+                `;
+                sIdx += span;
+                continue;
+            }
+
+            const sel = pocRangeSelection;
+            const isSel = sel && sel.machineId === m.id && sel.date === selectedDate && sIdx >= sel.startIdx && sIdx <= sel.endIdx;
+            if (isSel && sIdx === sel.startIdx) {
+                const span = sel.endIdx - sel.startIdx + 1;
+                const mins = span * slotDur;
+                const startT = format12Hour(slots[sel.startIdx].start);
+                const endT = format12Hour(slots[sel.endIdx].end);
+                itemsHtml += `
+                    <button type="button" class="m100-selected-range" data-machine-id="${escapeHTML(m.id)}" data-slot-idx="${sIdx}" style="grid-column:${col}; grid-row:${sIdx + 2} / span ${span};">
+                        <span class="m100-sel-dur">✓ ${formatDuration(mins)}</span>
+                        <span class="m100-sel-time">${startT} – ${endT}</span>
+                    </button>
+                `;
+                sIdx += span;
+                continue;
+            }
+            if (isSel) { sIdx++; continue; }
+
+            itemsHtml += `
+                <button type="button" class="m100-slot-free" data-machine-id="${escapeHTML(m.id)}" data-slot-idx="${sIdx}" style="grid-column:${col}; grid-row:${sIdx + 2};" title="Toca inicio y fin para reservar en ${escapeHTML(m.name)}">
+                    +
+                </button>
+            `;
+            sIdx++;
+        }
+    });
+
+    let stickyBarHtml = '';
+    if (pocRangeSelection && pocRangeSelection.date === selectedDate) {
+        const mach = displayedMachines.find(x => x.id === pocRangeSelection.machineId);
+        const sSlot = slots[pocRangeSelection.startIdx];
+        const eSlot = slots[pocRangeSelection.endIdx];
+        if (mach && sSlot && eSlot) {
+            const mins = (pocRangeSelection.endIdx - pocRangeSelection.startIdx + 1) * slotDur;
+            const estPrice = Math.round((mins / 60) * Number(mach.hourlyRate || 0));
+            stickyBarHtml = `
+                <div class="m100-sticky-bar">
+                    <div class="m100-sticky-info">
+                        <strong>${format12Hour(sSlot.start)} – ${format12Hour(eSlot.end)} (${formatDuration(mins)})</strong>
+                        <span>${escapeHTML(mach.name)} • ${currency}${estPrice}</span>
+                    </div>
+                    <div class="m100-sticky-actions">
+                        <button type="button" class="btn btn-outline btn-xs" id="m100-clear-btn">Limpiar</button>
+                        <button type="button" class="btn btn-primary btn-sm glow-red" id="m100-book-btn">Reservar →</button>
+                    </div>
+                </div>
+            `;
+        }
+    }
+
+    return `
+        <div class="m100-hint">
+            <span>✨ <strong>PoC Matriz 100%</strong> • 0 scroll horizontal • Toca <strong>+</strong> inicio y <strong>+</strong> fin para elegir tu rango</span>
+        </div>
+        <div class="m100-grid" style="${gridStyle}">
+            ${itemsHtml}
+        </div>
+        ${stickyBarHtml}
+    `;
 }
