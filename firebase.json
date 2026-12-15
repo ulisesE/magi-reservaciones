@@ -13,6 +13,10 @@
       "firebase.json",
       "**/.*",
       "**/node_modules/**",
+      "functions/**",
+      "tests/**",
+      "package.json",
+      "package-lock.json",
       "run-server.ps1",
       "manuales_usuario.md",
       "README.md"

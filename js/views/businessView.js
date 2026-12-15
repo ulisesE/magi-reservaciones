@@ -474,6 +474,29 @@ export function renderBusinessView(container) {
                                 <textarea id="biz-pay-instructions" class="cyber-textarea" rows="3" placeholder="Ej. Transferencia BBVA | CLABE: 012180001234567890 | Beneficiario: Pump Zone S.A. | Enviar comprobante por WhatsApp...">${business.paymentInstructions || ''}</textarea>
                                 <small style="color:var(--text-muted); font-size:0.78rem;">Estas instrucciones se muestran al cliente al momento de agendar su reservación.</small>
                             </div>
+
+                            <div class="form-row grid-3" style="margin-top:12px;">
+                                <div class="form-group">
+                                    <label for="biz-payment-provider"><span class="neon-arrow">◆</span> Pasarela de Pago Online</label>
+                                    <select id="biz-payment-provider" class="cyber-select">
+                                        <option value="MANUAL_TRANSFER" ${(!business.paymentProvider || business.paymentProvider === 'MANUAL_TRANSFER') ? 'selected' : ''}>🏦 Transferencia / WhatsApp Manual</option>
+                                        <option value="MERCADOPAGO_LINK" ${business.paymentProvider === 'MERCADOPAGO_LINK' ? 'selected' : ''}>💳 Link de Pago (Mercado Pago / Clip)</option>
+                                        <option value="STRIPE_LINK" ${business.paymentProvider === 'STRIPE_LINK' ? 'selected' : ''}>💠 Link de Pago Stripe</option>
+                                        <option value="CLOUD_FUNCTION" ${business.paymentProvider === 'CLOUD_FUNCTION' ? 'selected' : ''}>⚡ Checkout Automático (Webhook)</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label for="biz-payment-link-url"><span class="neon-arrow">◆</span> URL Base / Link de Cobro</label>
+                                    <input type="url" id="biz-payment-link-url" class="cyber-input" value="${business.paymentLinkUrl || ''}" placeholder="https://link.mercadopago.com.mx/...">
+                                </div>
+                                <div class="form-group">
+                                    <label for="biz-auto-confirm-deposit"><span class="neon-arrow">◆</span> Auto-Confirmar al Pagar</label>
+                                    <select id="biz-auto-confirm-deposit" class="cyber-select">
+                                        <option value="false" ${!business.autoConfirmOnDeposit ? 'selected' : ''}>❌ Revisión manual del encargado</option>
+                                        <option value="true" ${business.autoConfirmOnDeposit ? 'selected' : ''}>✅ Confirmar turno automáticamente</option>
+                                    </select>
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -1190,6 +1213,9 @@ export function renderBusinessView(container) {
             requiresDeposit: container.querySelector('#biz-req-deposit').value === 'true',
             depositPercentage: parseInt(container.querySelector('#biz-dep-pct').value, 10) || 50,
             paymentInstructions: container.querySelector('#biz-pay-instructions').value.trim(),
+            paymentProvider: container.querySelector('#biz-payment-provider')?.value || 'MANUAL_TRANSFER',
+            paymentLinkUrl: container.querySelector('#biz-payment-link-url')?.value.trim() || '',
+            autoConfirmOnDeposit: container.querySelector('#biz-auto-confirm-deposit')?.value === 'true',
             rules: container.querySelector('#biz-rules').value.trim(),
             wifiNetwork: container.querySelector('#biz-wifi-net').value.trim(),
             wifiPassword: container.querySelector('#biz-wifi-pass').value.trim(),

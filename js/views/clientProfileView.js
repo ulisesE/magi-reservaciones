@@ -8,6 +8,7 @@ import { modal } from '../components/modal.js';
 import { openLoginModal } from '../components/header.js';
 import { openBookingModal, showReservationTicket } from './clientBookingModal.js';
 import { formatFriendlyDate, format12Hour, formatDuration, isReservationPast } from '../core/timeUtils.js';
+import { notificationManager } from '../core/notificationManager.js';
 import { 
     db, 
     isFirebaseAvailable, 
@@ -264,6 +265,9 @@ export async function renderClientProfileView(container) {
                                 </span>
                                 <span class="badge badge-primary" style="font-size:0.75rem;">⭐ ${currentUser.skillLevel || 'Liga C'}</span>
                                 <span class="badge" style="background:rgba(255,255,255,0.08); font-size:0.75rem; color:var(--text-secondary);">🎮 ${currentUser.preferredMode || 'Single'}</span>
+                                <button type="button" id="btn-enable-fcm-push" class="badge" style="cursor:pointer; border:1px solid ${notificationManager.getPermissionStatus() === 'granted' ? 'rgba(104,242,5,0.45)' : 'rgba(0,240,255,0.45)'}; background:${notificationManager.getPermissionStatus() === 'granted' ? 'rgba(104,242,5,0.14)' : 'rgba(0,240,255,0.14)'}; color:${notificationManager.getPermissionStatus() === 'granted' ? 'var(--color-neon-lime)' : 'var(--piu-cyan)'}; font-size:0.75rem;">
+                                    ${notificationManager.getPermissionStatus() === 'granted' ? '🔔 Push Activo' : '🔔 Activar Push'}
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -290,13 +294,6 @@ export async function renderClientProfileView(container) {
                                     ${isVisitsMode ? `<small style="font-size:0.65rem; color:var(--text-secondary); display:block; margin-top:1px;">Restantes</small>` : ''}
                                 </div>
                             ` : ''}
-                            <div class="profile-kpi-btn" id="btn-kpi-account" role="button" tabindex="0" title="Ver mi estado de cuenta y consumos" style="background:var(--bg-dark-700); padding:10px 16px; border-radius:var(--radius-sm); border:1px solid var(--border-color); text-align:center; min-width:115px;">
-                                <span style="font-size:0.75rem; color:var(--text-muted); display:block;">Mi Saldo / Cuenta</span>
-                                <strong style="font-size:1.3rem; color:${myAccount.netDebt > 0 ? '#FF5252' : (myAccount.creditBalance > 0 ? 'var(--color-neon-lime)' : '#ffffff')}; display:block;">
-                                    ${myAccount.netDebt > 0 ? `-${currencySymbol}${myAccount.netDebt.toFixed(2)}` : (myAccount.creditBalance > 0 ? `+${currencySymbol}${myAccount.creditBalance.toFixed(2)}` : `${currencySymbol}0.00`)}
-                                </strong>
-                                <small style="font-size:0.65rem; color:var(--text-secondary); display:block; margin-top:1px;">Mi cuenta</small>
-                            </div>
                             <div class="profile-kpi-btn" id="btn-kpi-visits" role="button" tabindex="0" title="Ver visitas acumuladas y nivel" style="background:var(--bg-dark-700); padding:10px 16px; border-radius:var(--radius-sm); border:1px solid var(--border-color); text-align:center; min-width:90px;">
                                 <span style="font-size:0.75rem; color:var(--text-muted); display:block;">Visitas</span>
                                 <strong style="font-size:1.3rem; color:var(--piu-cyan); display:block;">${totalVisits}</strong>
@@ -803,6 +800,16 @@ export async function renderClientProfileView(container) {
     });
 
     // Botones de Reservar
+    container.querySelector('#btn-enable-fcm-push')?.addEventListener('click', async () => {
+        const token = await notificationManager.registerFcmToken(currentUser);
+        if (token) {
+            toast.success('🔔 Notificaciones Push registradas en este dispositivo.');
+            renderClientProfileView(container);
+        } else if (notificationManager.getPermissionStatus() === 'granted') {
+            toast.info('🔔 Notificaciones locales activas (FCM requiere clave VAPID configurada).');
+        }
+    });
+
     container.querySelector('#btn-profile-new-booking')?.addEventListener('click', () => {
         openBookingModal();
     });

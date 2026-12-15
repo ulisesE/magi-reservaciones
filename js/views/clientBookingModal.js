@@ -9,6 +9,7 @@ import { addMinutesToTime, formatFriendlyDate, format12Hour, formatDuration, gen
 import { clientDirManager } from './clientsView.js';
 import { openLoginModal } from '../components/header.js';
 import { escapeHTML } from '../core/securityUtils.js';
+import { paymentManager } from '../core/paymentManager.js';
 
 /**
  * Abre el modal para solicitar o agendar una reservación
@@ -779,6 +780,11 @@ export function showReservationTicket(reservation) {
     `;
 
     const footerHtml = `
+        ${business.requiresDeposit && depositAmount > 0 ? `
+            <button type="button" class="btn btn-primary" id="btn-pay-deposit-online" style="background:linear-gradient(135deg,#00f0ff,#68f205); color:#021818; font-weight:800;">
+                <span>💳 Pagar Anticipo (${business.currencySymbol}${depositAmount})</span>
+            </button>
+        ` : ''}
         <a href="${waLink}" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp glow-green">
             <span>💬 Confirmar / Notificar por WhatsApp</span>
         </a>
@@ -791,6 +797,18 @@ export function showReservationTicket(reservation) {
         contentHtml,
         footerHtml,
         maxWidth: '500px'
+    });
+
+    modalEl.querySelector('#btn-pay-deposit-online')?.addEventListener('click', () => {
+        paymentManager.openPaymentModal({
+            business,
+            playerId: reservation.clientId || reservation.playerId || null,
+            playerName: reservation.clientName || 'Jugador',
+            purpose: 'DEPOSIT',
+            reservationId: reservation.id,
+            amount: depositAmount,
+            description: `Anticipo Reserva #${reservation.id.slice(-6).toUpperCase()} (${friendlyDate} ${timeFormatted})`
+        });
     });
 
     modalEl.querySelector('#btn-close-ticket').onclick = () => modal.close();

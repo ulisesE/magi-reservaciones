@@ -20,6 +20,7 @@ import { renderBusinessView } from './views/businessView.js';
 import { renderSuperadminView } from './views/superadminView.js';
 import { renderClientProfileView } from './views/clientProfileView.js';
 import { renderTenantAnalyticsView } from './views/tenantAnalyticsView.js';
+import { renderTournamentsView } from './views/tournamentsView.js';
 import { renderDownloadAppView } from './views/downloadAppView.js';
 import { notificationManager } from './core/notificationManager.js';
 import { pwaManager } from './core/pwaManager.js';
@@ -264,6 +265,9 @@ class App {
                     break;
                 case 'ANALYTICS':
                     renderTenantAnalyticsView(this.mainContent);
+                    break;
+                case 'TOURNAMENTS':
+                    renderTournamentsView(this.mainContent);
                     break;
                 case 'MY_PROFILE':
                     renderClientProfileView(this.mainContent);

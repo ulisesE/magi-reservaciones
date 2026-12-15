@@ -295,6 +295,13 @@ export function renderHeader(container) {
                             </button>
                         ` : ''}
 
+                        ${(isSuperAdmin || tenantManager.isModuleEnabled('TOURNAMENTS', business)) ? `
+                            <button class="nav-tab ${currentView === 'TOURNAMENTS' ? 'active' : ''}" data-view="TOURNAMENTS" title="Torneos oficiales y llaves en vivo">
+                                <span class="tab-icon">🏅</span>
+                                <span class="tab-text">Torneos</span>
+                            </button>
+                        ` : ''}
+
                         ${(currentUser && showMyProfile) ? `
                             <button class="nav-tab ${currentView === 'MY_PROFILE' ? 'active' : ''}" data-view="MY_PROFILE">
                                 <span class="tab-icon">👤</span>

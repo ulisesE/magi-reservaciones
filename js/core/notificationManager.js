@@ -1,4 +1,4 @@
-import { isFirebaseAvailable, db, COLLECTIONS, collection, query, where, limit, onSnapshot, canMakeFirestoreRead, markQuotaExhausted } from '../firebaseConfig.js';
+import { app, isFirebaseAvailable, db, COLLECTIONS, collection, doc, setDoc, arrayUnion, arrayRemove, query, where, onSnapshot, canMakeFirestoreRead, markQuotaExhausted } from '../firebaseConfig.js';
 import { toast } from '../components/toast.js';
 import { updateManager } from './updateManager.js';
 
@@ -10,6 +10,7 @@ class NotificationManager {
         this.knownChallengeIds = new Set();
         this.knownReservationIds = new Set();
         this.hasInitializedSnapshot = false;
+        this.activeSessionContext = null;
     }
 
     /**
@@ -240,6 +241,10 @@ class NotificationManager {
         this.realtimeUnsubscribers.forEach(unsub => unsub());
         this.realtimeUnsubscribers = [];
 
+        this.activeSessionContext = currentUser
+            ? { id: currentUser.id, role: currentUser.role || 'CLIENT', businessId: currentUser.businessId || null }
+            : null;
+
         if (!currentUser || !canMakeFirestoreRead()) return;
 
         const role = currentUser.role || 'CLIENT';
@@ -253,13 +258,90 @@ class NotificationManager {
             // A. NOTIFICACIONES PARA JUGADORES (CLIENT)
             // =========================================================================
             if (isClient && currentUser.id) {
-                const todayStr = new Date().toISOString().slice(0, 10);
-                // Reservaciones propias del cliente (limitadas a las próximas/recientes para ahorrar lecturas)
+                // 1. Retos donde soy el retado (opponent)
+                const qIncomingChallenges = query(
+                    collection(db, COLLECTIONS.CHALLENGES),
+                    where("opponent.id", "==", currentUser.id)
+                );
+
+                const unsubIncoming = onSnapshot(qIncomingChallenges, (snapshot) => {
+                    snapshot.docChanges().forEach((change) => {
+                        const chal = { id: change.doc.id, ...change.doc.data() };
+                        
+                        if (change.type === 'added') {
+                            if (this.hasInitializedSnapshot && !this.knownChallengeIds.has(chal.id)) {
+                                if (chal.status === 'PENDING' && chal.turn === currentUser.id) {
+                                    this.notifyChallengeReceived({
+                                        challengerName: chal.challenger.name,
+                                        league: chal.challenger.league,
+                                        date: chal.schedule.date,
+                                        startTime: chal.schedule.startTime,
+                                        businessName: chal.location.businessName || chal.location.externalName,
+                                        challengeId: chal.id
+                                    });
+                                }
+                            }
+                            this.knownChallengeIds.add(chal.id);
+                        } else if (change.type === 'modified') {
+                            if (chal.status === 'COUNTER_OFFERED' && chal.turn === currentUser.id) {
+                                this.sendNotification({
+                                    title: `🔄 Contrapropuesta de ${chal.challenger.name}`,
+                                    body: `Ha propuesto un nuevo horario: ${chal.schedule.date} a las ${chal.schedule.startTime} en ${chal.location.businessName || chal.location.externalName}.`,
+                                    tag: `challenge-counter-${chal.id}`,
+                                    url: `/?view=VERSUS&challenge=${chal.id}`
+                                });
+                            }
+                        }
+                    });
+                }, (err) => {
+                    console.warn("ℹ️ Escuchador de retos entrantes:", err.message);
+                });
+                this.realtimeUnsubscribers.push(unsubIncoming);
+
+                // 2. Retos donde soy el retador (challenger) y el rival aceptó o contrapropuso
+                const qOutgoingChallenges = query(
+                    collection(db, COLLECTIONS.CHALLENGES),
+                    where("challenger.id", "==", currentUser.id)
+                );
+
+                const unsubOutgoing = onSnapshot(qOutgoingChallenges, (snapshot) => {
+                    snapshot.docChanges().forEach((change) => {
+                        const chal = { id: change.doc.id, ...change.doc.data() };
+                        if (change.type === 'modified' && this.hasInitializedSnapshot) {
+                            if (chal.status === 'ACCEPTED') {
+                                this.notifyChallengeAccepted({
+                                    opponentName: chal.opponent.name,
+                                    date: chal.schedule.date,
+                                    startTime: chal.schedule.startTime,
+                                    businessName: chal.location.businessName || chal.location.externalName,
+                                    challengeId: chal.id
+                                });
+                            } else if (chal.status === 'COUNTER_OFFERED' && chal.turn === currentUser.id) {
+                                this.sendNotification({
+                                    title: `🔄 Contrapropuesta de ${chal.opponent.name}`,
+                                    body: `Ha propuesto un nuevo horario: ${chal.schedule.date} a las ${chal.schedule.startTime} en ${chal.location.businessName || chal.location.externalName}.`,
+                                    tag: `challenge-counter-${chal.id}`,
+                                    url: `/?view=VERSUS&challenge=${chal.id}`
+                                });
+                            } else if (chal.status === 'REJECTED') {
+                                this.sendNotification({
+                                    title: `❌ Reto Declinado`,
+                                    body: `${chal.opponent.name} no pudo aceptar el reto para el ${chal.schedule.date}.`,
+                                    tag: `challenge-rejected-${chal.id}`,
+                                    url: `/?view=VERSUS`
+                                });
+                            }
+                        }
+                    });
+                }, (err) => {
+                    console.warn("ℹ️ Escuchador de retos salientes:", err.message);
+                });
+                this.realtimeUnsubscribers.push(unsubOutgoing);
+
+                // 3. Reservaciones propias del cliente
                 const qReservations = query(
                     collection(db, COLLECTIONS.RESERVATIONS),
-                    where("clientId", "==", currentUser.id),
-                    where("date", ">=", todayStr),
-                    limit(25)
+                    where("clientId", "==", currentUser.id)
                 );
 
                 const unsubReservations = onSnapshot(qReservations, (snapshot) => {
@@ -286,8 +368,49 @@ class NotificationManager {
                 this.realtimeUnsubscribers.push(unsubReservations);
             }
 
-            // Nota: Para MANAGER / STAFF, store.js ya mantiene el listener único de PENDING
-            // por sucursal y llama a handleStaffPendingUpdate() evitando lecturas duplicadas.
+            // =========================================================================
+            // B. NOTIFICACIONES PARA ENCARGADOS / LOCATARIOS (MANAGER / STAFF)
+            // =========================================================================
+            if (isStaff && userBizId) {
+                // Escuchar únicamente nuevas solicitudes PENDING en SU sucursal (evita descargar miles de reservas históricas)
+                const qStaffReservations = query(
+                    collection(db, COLLECTIONS.RESERVATIONS),
+                    where("businessId", "==", userBizId),
+                    where("status", "==", "PENDING")
+                );
+
+                const unsubStaffRes = onSnapshot(qStaffReservations, (snapshot) => {
+                    snapshot.docChanges().forEach((change) => {
+                        const res = { id: change.doc.id, ...change.doc.data() };
+                        
+                        if (change.type === 'added') {
+                            if (this.hasInitializedSnapshot && !this.knownReservationIds.has(res.id)) {
+                                if (res.status === 'PENDING') {
+                                    this.sendNotification({
+                                        title: `📥 Nueva Solicitud en Tu Sucursal`,
+                                        body: `${res.clientName || 'Un jugador'} solicitó ${res.machineName || 'una máquina'} para el ${res.date} a las ${res.startTime}.`,
+                                        tag: `staff-new-booking-${res.id}`,
+                                        url: `/?view=REQUESTS`
+                                    });
+                                }
+                            }
+                            this.knownReservationIds.add(res.id);
+                        } else if (change.type === 'modified' && this.hasInitializedSnapshot) {
+                            if (res.status === 'CANCELLED') {
+                                this.sendNotification({
+                                    title: `❌ Turno Cancelado en Tu Sucursal`,
+                                    body: `La reserva de ${res.clientName} del ${res.date} (${res.startTime}) fue cancelada.`,
+                                    tag: `staff-cancelled-${res.id}`,
+                                    url: `/?view=DAY`
+                                });
+                            }
+                        }
+                    });
+                }, (err) => {
+                    console.warn("ℹ️ Escuchador de reservaciones staff:", err.message);
+                });
+                this.realtimeUnsubscribers.push(unsubStaffRes);
+            }
 
             // =========================================================================
             // C. NOTIFICACIONES PARA SUPERADMINISTRADORES (SUPERADMIN)
@@ -330,20 +453,127 @@ class NotificationManager {
         }
     }
 
-    handleStaffPendingUpdate(pendingList = [], activeBizId = null) {
-        if (!Array.isArray(pendingList)) return;
-        pendingList.forEach(res => {
-            if (activeBizId && res.businessId !== activeBizId) return;
-            if (this.hasInitializedSnapshot && !this.knownReservationIds.has(res.id) && res.status === 'PENDING') {
-                this.sendNotification({
-                    title: `📥 Nueva Solicitud en Tu Sucursal`,
-                    body: `${res.clientName || 'Un jugador'} solicitó ${res.machineName || 'una máquina'} para el ${res.date} a las ${res.startTime}.`,
-                    tag: `staff-new-booking-${res.id}`,
-                    url: `/?view=REQUESTS`
-                });
+    /**
+     * Registra el token FCM Web Push del dispositivo en el documento del usuario en Firestore.
+     * Permite recibir notificaciones Push reales aunque la pestaña o app esté cerrada.
+     */
+    async registerFcmToken(user, vapidKey = null) {
+        if (!user || !user.id || !this.isSupported()) return null;
+        if (this.getPermissionStatus() !== 'granted') {
+            const granted = await this.requestPermission();
+            if (!granted) return null;
+        }
+        if (!isFirebaseAvailable || !app || !db) return null;
+
+        try {
+            const { getMessaging, getToken, onMessage, isSupported } = await import(
+                'https://www.gstatic.com/firebasejs/12.17.1/firebase-messaging.js'
+            );
+            const supported = await isSupported();
+            if (!supported) {
+                console.log('[FCM] Firebase Messaging no soportado en este navegador.');
+                return null;
             }
-            this.knownReservationIds.add(res.id);
-        });
+
+            const messaging = getMessaging(app);
+            const resolvedVapid = vapidKey || this.getVapidKey();
+            const tokenOptions = { serviceWorkerRegistration: this.swRegistration || undefined };
+            if (resolvedVapid) {
+                tokenOptions.vapidKey = resolvedVapid;
+            }
+
+            const token = await getToken(messaging, tokenOptions);
+            if (token) {
+                localStorage.setItem('piu_fcm_token_v1', token);
+                const isStaff = user.role === 'SUPERADMIN' || user.role === 'MANAGER';
+                const targetColl = isStaff ? COLLECTIONS.STAFF_USERS : COLLECTIONS.PLAYERS;
+                await setDoc(doc(db, targetColl, user.id), {
+                    fcmTokens: arrayUnion(token),
+                    fcmUpdatedAt: new Date().toISOString()
+                }, { merge: true });
+
+                onMessage(messaging, (payload) => {
+                    const data = payload?.data || {};
+                    if (!this.shouldDeliverToCurrentSession(data)) {
+                        return;
+                    }
+                    const notif = payload?.notification || {};
+                    this.sendNotification({
+                        title: notif.title || 'RevelVO Play',
+                        body: notif.body || 'Nueva notificación',
+                        url: data.url || '/',
+                        data
+                    });
+                });
+
+                console.log('🔔 [FCM] Token Web Push registrado en Firestore.');
+                return token;
+            }
+        } catch (err) {
+            console.warn('[FCM] No se pudo obtener/registrar el token FCM (verifica VAPID key si aplica):', err?.message || err);
+        }
+        return null;
+    }
+
+    /**
+     * Verifica que una notificación FCM entrante corresponda al nivel (rol), usuario y sucursal activos.
+     */
+    shouldDeliverToCurrentSession(data = {}) {
+        const ctx = this.activeSessionContext;
+        if (!ctx) return false;
+
+        if (data.targetRole && data.targetRole !== ctx.role) {
+            return false;
+        }
+        if (data.targetUserId && data.targetUserId !== ctx.id) {
+            return false;
+        }
+        if (ctx.role === 'MANAGER' && data.businessId && ctx.businessId && data.businessId !== ctx.businessId) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Desvincula el token FCM del dispositivo al cerrar sesión para evitar fugas entre cuentas/roles.
+     */
+    async clearFcmToken(user) {
+        const token = this.getSavedFcmToken();
+        this.activeSessionContext = null;
+        if (!token || !user?.id || !isFirebaseAvailable || !db) return;
+
+        try {
+            const isStaff = user.role === 'SUPERADMIN' || user.role === 'MANAGER';
+            const targetColl = isStaff ? COLLECTIONS.STAFF_USERS : COLLECTIONS.PLAYERS;
+            await setDoc(doc(db, targetColl, user.id), {
+                fcmTokens: arrayRemove(token)
+            }, { merge: true });
+        } catch (e) {
+            console.warn('[FCM] No se pudo desvincular token al cerrar sesión:', e?.message || e);
+        }
+    }
+
+    setVapidKey(key) {
+        try {
+            if (key) localStorage.setItem('piu_fcm_vapid_key', String(key).trim());
+            else localStorage.removeItem('piu_fcm_vapid_key');
+        } catch (e) {}
+    }
+
+    getVapidKey() {
+        try {
+            return localStorage.getItem('piu_fcm_vapid_key') || null;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    getSavedFcmToken() {
+        try {
+            return localStorage.getItem('piu_fcm_token_v1') || null;
+        } catch (e) {
+            return null;
+        }
     }
 }
 

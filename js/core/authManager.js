@@ -28,6 +28,7 @@ import { loyaltyManager } from './loyaltyManager.js';
 import { hashPin, verifyPin, sanitizeUserSession } from './securityUtils.js';
 import { auditLogger, AUDIT_ACTIONS } from './auditLogger.js';
 import { handleAppError } from './errorHandler.js';
+import { notificationManager } from './notificationManager.js';
 
 const AUTH_STORAGE_KEY = 'piu_auth_current_user_v1';
 
@@ -644,6 +645,9 @@ class AuthManager {
                     actor: this.currentUser,
                     details: `Cierre de sesión de ${this.currentUser.name} (${this.currentUser.role})`
                 });
+            } catch (e) {}
+            try {
+                await notificationManager.clearFcmToken(this.currentUser);
             } catch (e) {}
         }
 

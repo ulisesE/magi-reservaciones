@@ -50,6 +50,15 @@ export const STAFF_MODULES = [
         requiresSuperAdmin: false
     },
     {
+        id: 'TOURNAMENTS',
+        viewId: 'TOURNAMENTS',
+        title: 'Torneos',
+        icon: '🏅',
+        description: 'Crear torneos, inscribir jugadores y llaves en vivo',
+        defaultPinned: false,
+        requiresSuperAdmin: false
+    },
+    {
         id: 'SUPERADMIN',
         viewId: 'SUPERADMIN',
         title: 'Consola Global',

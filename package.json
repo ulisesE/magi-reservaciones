@@ -1,0 +1,13 @@
+{
+  "name": "revelvo-play",
+  "version": "1.9.8",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "devDependencies": {
+    "vitest": "^2.1.8"
+  }
+}
