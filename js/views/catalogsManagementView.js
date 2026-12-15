@@ -249,7 +249,16 @@ function renderCatalogContent(tab, features, gameVersions, businesses, currentBu
                                             </div>
                                         </td>
                                         <td><span class="badge badge-primary">${escapeHTML((p.category || 'producto').toUpperCase())}</span></td>
-                                        <td><strong style="font-family:var(--font-mono); color:var(--color-neon-lime);">${currentBusiness.currencySymbol || '$'}${Number(p.price || 0).toFixed(2)}</strong></td>
+                                        <td>
+                                            <strong style="font-family:var(--font-mono); color:var(--color-neon-lime);">
+                                                ${(p.category === 'ropa' && Array.isArray(p.variants) && p.variants.length > 0)
+                                                    ? `Desde ${currentBusiness.currencySymbol || '$'}${Math.min(...p.variants.map(v => Number(v.price) || 0)).toFixed(2)}`
+                                                    : `${currentBusiness.currencySymbol || '$'}${Number(p.price || 0).toFixed(2)}`}
+                                            </strong>
+                                            ${(p.category === 'ropa' && Array.isArray(p.variants) && p.variants.length > 0)
+                                                ? `<div style="font-size:0.7rem; color:var(--piu-cyan);">${p.variants.length} prenda(s)</div>`
+                                                : ''}
+                                        </td>
                                         <td>${p.featured ? '<span class="badge badge-success">⭐ En Inicio</span>' : '<span style="color:var(--text-muted); font-size:0.78rem;">Solo Catálogo</span>'}</td>
                                         <td><span class="badge ${isActive ? 'badge-success' : 'badge-danger'}">${isActive ? 'ACTIVO' : 'OCULTO'}</span></td>
                                         <td>
@@ -1046,7 +1055,20 @@ function openConfigureTiersModal(business, mainContainer) {
 
 function openProductModal(businessId, product = null, mainContainer) {
     const isEdit = !!product;
-    const PRODUCT_ICONS = ['🥤', '🍿', '🍫', '🪙', '🕹️', '👕', '🏆', '🛍️', '⚡', '☕', '🧁', '📦'];
+    const PRODUCT_ICONS = ['🥤', '🍿', '🍫', '🪙', '🕹️', '👕', '🧥', '🏆', '🛍️', '⚡', '☕', '📦'];
+    const ALL_SIZES = ['XS', 'CH', 'M', 'G', 'XG', 'XXG'];
+    const initialCat = product?.category || 'producto';
+
+    let variantsState = (Array.isArray(product?.variants) && product.variants.length > 0)
+        ? product.variants.map(v => ({
+            id: v.id || `var_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            label: v.label || '',
+            price: Number(v.price) || 0,
+            sizes: Array.isArray(v.sizes) ? [...v.sizes] : ['CH', 'M', 'G']
+        }))
+        : [
+            { id: `var_${Date.now()}_1`, label: 'Playera con mangas', price: 180, sizes: ['CH', 'M', 'G'] }
+        ];
 
     const contentHtml = `
         <form id="form-product" class="cyber-form">
@@ -1064,26 +1086,27 @@ function openProductModal(businessId, product = null, mainContainer) {
 
             <div class="form-row grid-2">
                 <div class="form-group">
-                    <label for="prod-name"><span class="neon-arrow">◆</span> Nombre del Producto *</label>
-                    <input type="text" id="prod-name" class="cyber-input" value="${escapeHTML(product?.name || '')}" placeholder="Ej. Tarjeta AM.PASS / Agua 600ml" required>
+                    <label for="prod-name"><span class="neon-arrow">◆</span> Nombre del Diseño / Producto *</label>
+                    <input type="text" id="prod-name" class="cyber-input" value="${escapeHTML(product?.name || '')}" placeholder="Ej. Diseño Phoenix Neon / Agua 600ml" required>
                 </div>
                 <div class="form-group">
                     <label for="prod-category"><span class="neon-arrow">◆</span> Categoría</label>
                     <select id="prod-category" class="cyber-select">
-                        <option value="bebida" ${product?.category === 'bebida' ? 'selected' : ''}>🥤 Bebida</option>
-                        <option value="alimento" ${product?.category === 'alimento' ? 'selected' : ''}>🍿 Alimento / Snack</option>
-                        <option value="ficha" ${product?.category === 'ficha' ? 'selected' : ''}>🪙 Ficha / Token</option>
-                        <option value="producto" ${!product || product?.category === 'producto' ? 'selected' : ''}>🛍️ Merch / AM.PASS / Accesorio</option>
-                        <option value="inscripcion" ${product?.category === 'inscripcion' ? 'selected' : ''}>🏆 Torneo / Evento</option>
-                        <option value="otro" ${product?.category === 'otro' ? 'selected' : ''}>📦 Otro</option>
+                        <option value="ropa" ${initialCat === 'ropa' ? 'selected' : ''}>👕 Ropa (Con prendas y tallas)</option>
+                        <option value="bebida" ${initialCat === 'bebida' ? 'selected' : ''}>🥤 Bebida</option>
+                        <option value="alimento" ${initialCat === 'alimento' ? 'selected' : ''}>🍿 Alimento / Snack</option>
+                        <option value="ficha" ${initialCat === 'ficha' ? 'selected' : ''}>🪙 Ficha / Token</option>
+                        <option value="producto" ${initialCat === 'producto' ? 'selected' : ''}>🛍️ Merch / AM.PASS / Accesorio</option>
+                        <option value="inscripcion" ${initialCat === 'inscripcion' ? 'selected' : ''}>🏆 Torneo / Evento</option>
+                        <option value="otro" ${initialCat === 'otro' ? 'selected' : ''}>📦 Otro</option>
                     </select>
                 </div>
             </div>
 
             <div class="form-row grid-2">
-                <div class="form-group">
+                <div class="form-group ${initialCat === 'ropa' ? 'hidden' : ''}" id="single-price-group">
                     <label for="prod-price"><span class="neon-arrow">◆</span> Precio ($) *</label>
-                    <input type="number" id="prod-price" class="cyber-input" value="${product ? Number(product.price || 0) : 50}" min="0" step="0.5" required>
+                    <input type="number" id="prod-price" class="cyber-input" value="${product ? Number(product.price || 0) : 50}" min="0" step="0.5">
                 </div>
                 <div class="form-group">
                     <label for="prod-status"><span class="neon-arrow">◆</span> Visibilidad</label>
@@ -1094,6 +1117,18 @@ function openProductModal(businessId, product = null, mainContainer) {
                 </div>
             </div>
 
+            <!-- Constructor de Prendas, Precios y Tallas (Solo Categoría Ropa) -->
+            <div id="apparel-variants-section" class="${initialCat === 'ropa' ? '' : 'hidden'}" style="background:rgba(0,229,255,0.04); border:1px solid rgba(0,229,255,0.25); border-radius:12px; padding:12px; margin-bottom:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+                    <div>
+                        <strong style="font-size:0.85rem; color:var(--piu-cyan);">👕 Prendas, Precios y Tallas disponibles</strong>
+                        <div style="font-size:0.72rem; color:var(--text-muted);">Ej. Sudadera $430, Playera con mangas $180, Sin mangas $160</div>
+                    </div>
+                    <button type="button" class="btn btn-outline btn-xs" id="btn-add-variant" style="border-color:var(--color-neon-lime); color:var(--color-neon-lime);">+ Agregar prenda</button>
+                </div>
+                <div id="variants-list-container" style="display:flex; flex-direction:column; gap:10px;"></div>
+            </div>
+
             <div class="form-group">
                 <label for="prod-image"><span class="neon-arrow">◆</span> URL de Foto (Opcional)</label>
                 <input type="url" id="prod-image" class="cyber-input" value="${escapeHTML(product?.imageUrl || '')}" placeholder="https://...">
@@ -1101,7 +1136,7 @@ function openProductModal(businessId, product = null, mainContainer) {
 
             <div class="form-group">
                 <label for="prod-desc"><span class="neon-arrow">◆</span> Descripción breve (Opcional)</label>
-                <input type="text" id="prod-desc" class="cyber-input" value="${escapeHTML(product?.description || '')}" placeholder="Ej. Incluye 10 créditos o edición limitada">
+                <input type="text" id="prod-desc" class="cyber-input" value="${escapeHTML(product?.description || '')}" placeholder="Ej. Estampado DTF, algodón peinado 100%">
             </div>
 
             <div class="form-group" style="display:flex; align-items:center; gap:8px;">
@@ -1121,7 +1156,83 @@ function openProductModal(businessId, product = null, mainContainer) {
         icon: '🛍️',
         contentHtml,
         footerHtml,
-        maxWidth: '520px'
+        maxWidth: '580px'
+    });
+
+    const renderVariantsUI = () => {
+        const listEl = modalEl.querySelector('#variants-list-container');
+        if (!listEl) return;
+        listEl.innerHTML = variantsState.map((v, idx) => `
+            <div class="variant-row-card" data-idx="${idx}" style="background:var(--bg-dark-800); border:1px solid var(--border-color); border-radius:10px; padding:10px; display:flex; flex-direction:column; gap:8px;">
+                <div style="display:grid; grid-template-columns:1fr 110px 34px; gap:8px; align-items:center;">
+                    <input type="text" class="cyber-input var-label-input" data-idx="${idx}" value="${escapeHTML(v.label)}" placeholder="Ej. Sudadera / Playera sin mangas" style="padding:6px 10px; font-size:0.85rem;">
+                    <input type="number" class="cyber-input var-price-input" data-idx="${idx}" value="${Number(v.price) || 0}" min="0" step="1" placeholder="Precio $" style="padding:6px 10px; font-size:0.85rem;">
+                    ${variantsState.length > 1
+                        ? `<button type="button" class="btn btn-danger btn-xs btn-remove-variant" data-idx="${idx}" title="Quitar prenda" style="padding:6px;">✕</button>`
+                        : `<span></span>`}
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                    <span style="font-size:0.72rem; color:var(--text-muted); margin-right:4px;">Tallas:</span>
+                    ${ALL_SIZES.map(sz => {
+                        const checked = v.sizes.includes(sz);
+                        return `
+                            <label style="display:inline-flex; align-items:center; gap:4px; font-size:0.74rem; padding:3px 8px; border-radius:6px; border:1px solid ${checked ? 'var(--color-neon-lime)' : 'var(--border-color)'}; background:${checked ? 'rgba(104,242,5,0.12)' : 'transparent'}; color:${checked ? 'var(--color-neon-lime)' : 'var(--text-muted)'}; cursor:pointer;">
+                                <input type="checkbox" class="var-size-cb" data-idx="${idx}" value="${sz}" ${checked ? 'checked' : ''} style="accent-color:var(--color-neon-lime);">
+                                <span>${sz}</span>
+                            </label>
+                        `;
+                    }).join('')}
+                </div>
+            </div>
+        `).join('');
+
+        listEl.querySelectorAll('.var-label-input').forEach(inp => {
+            inp.addEventListener('input', (e) => {
+                variantsState[Number(inp.dataset.idx)].label = e.target.value;
+            });
+        });
+        listEl.querySelectorAll('.var-price-input').forEach(inp => {
+            inp.addEventListener('input', (e) => {
+                variantsState[Number(inp.dataset.idx)].price = parseFloat(e.target.value) || 0;
+            });
+        });
+        listEl.querySelectorAll('.var-size-cb').forEach(cb => {
+            cb.addEventListener('change', () => {
+                const idx = Number(cb.dataset.idx);
+                const sz = cb.value;
+                const curr = variantsState[idx].sizes;
+                if (cb.checked && !curr.includes(sz)) curr.push(sz);
+                if (!cb.checked) variantsState[idx].sizes = curr.filter(s => s !== sz);
+                renderVariantsUI();
+            });
+        });
+        listEl.querySelectorAll('.btn-remove-variant').forEach(btn => {
+            btn.addEventListener('click', () => {
+                variantsState.splice(Number(btn.dataset.idx), 1);
+                renderVariantsUI();
+            });
+        });
+    };
+
+    renderVariantsUI();
+
+    const catSelect = modalEl.querySelector('#prod-category');
+    const singlePriceGroup = modalEl.querySelector('#single-price-group');
+    const variantsSection = modalEl.querySelector('#apparel-variants-section');
+    catSelect?.addEventListener('change', () => {
+        const isRopa = catSelect.value === 'ropa';
+        singlePriceGroup?.classList.toggle('hidden', isRopa);
+        variantsSection?.classList.toggle('hidden', !isRopa);
+    });
+
+    modalEl.querySelector('#btn-add-variant')?.addEventListener('click', () => {
+        variantsState.push({
+            id: `var_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            label: '',
+            price: 180,
+            sizes: ['CH', 'M', 'G']
+        });
+        renderVariantsUI();
     });
 
     modalEl.querySelectorAll('.btn-prod-icon').forEach(btn => {
@@ -1136,16 +1247,25 @@ function openProductModal(businessId, product = null, mainContainer) {
 
     modalEl.querySelector('#btn-save-prod').onclick = async () => {
         const name = modalEl.querySelector('#prod-name').value.trim();
+        const category = modalEl.querySelector('#prod-category').value;
         if (!name) {
             toast.error("El nombre del producto es obligatorio.");
             return;
+        }
+        if (category === 'ropa') {
+            const validVariants = variantsState.filter(v => (v.label || '').trim());
+            if (validVariants.length === 0) {
+                toast.error("Agrega al menos una prenda (ej. Sudadera o Playera) con su nombre y precio.");
+                return;
+            }
         }
         try {
             await catalogsManager.saveProduct(businessId, {
                 ...(product ? { id: product.id } : {}),
                 name,
-                category: modalEl.querySelector('#prod-category').value,
+                category,
                 price: parseFloat(modalEl.querySelector('#prod-price').value) || 0,
+                variants: category === 'ropa' ? variantsState : [],
                 status: modalEl.querySelector('#prod-status').value,
                 icon: modalEl.querySelector('#prod-icon').value || '🛍️',
                 imageUrl: modalEl.querySelector('#prod-image').value.trim(),

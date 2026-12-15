@@ -15,7 +15,7 @@ import { renderMachinesView } from './views/machinesView.js';
 import { renderRequestsView } from './views/requestsView.js';
 import { renderClientsView } from './views/clientsView.js';
 import { renderCatalogsManagementView } from './views/catalogsManagementView.js';
-import { renderCatalogView } from './views/catalogView.js';
+import { renderCatalogView, renderProductDetailView } from './views/catalogView.js';
 import { renderBusinessView } from './views/businessView.js';
 import { renderSuperadminView } from './views/superadminView.js';
 import { renderClientProfileView } from './views/clientProfileView.js';
@@ -252,6 +252,9 @@ class App {
                     break;
                 case 'CATALOG':
                     renderCatalogView(this.mainContent);
+                    break;
+                case 'PRODUCT_DETAIL':
+                    renderProductDetailView(this.mainContent);
                     break;
                 case 'CATALOGS':
                     renderCatalogsManagementView(this.mainContent);

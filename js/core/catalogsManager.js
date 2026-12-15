@@ -475,13 +475,31 @@ class CatalogsManager {
         const isEdit = !!productData.id;
         const id = productData.id || `prod_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
 
+        const category = productData.category || 'producto';
+        const rawVariants = Array.isArray(productData.variants) ? productData.variants : [];
+        const variants = category === 'ropa'
+            ? rawVariants
+                .map((v, idx) => ({
+                    id: v.id || `var_${Date.now()}_${idx}`,
+                    label: (v.label || '').trim(),
+                    price: Math.max(0, Number(v.price) || 0),
+                    sizes: Array.isArray(v.sizes) ? v.sizes.filter(Boolean) : []
+                }))
+                .filter(v => v.label)
+            : [];
+
+        const computedPrice = (category === 'ropa' && variants.length > 0)
+            ? Math.min(...variants.map(v => v.price))
+            : Math.max(0, Number(productData.price) || 0);
+
         const payload = {
             id,
             businessId,
             name: (productData.name || '').trim(),
             description: (productData.description || '').trim(),
-            category: productData.category || 'producto',
-            price: Math.max(0, Number(productData.price) || 0),
+            category,
+            price: computedPrice,
+            variants,
             icon: productData.icon || '🛍️',
             imageUrl: (productData.imageUrl || '').trim(),
             featured: productData.featured === true,

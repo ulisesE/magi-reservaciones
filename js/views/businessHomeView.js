@@ -131,24 +131,32 @@ export async function renderBusinessHomeView(container) {
                         </button>
                     </div>
                     <div class="home-v2-products-track">
-                        ${showcaseProducts.map(p => `
-                            <article class="home-v2-product-card ${p.featured ? 'is-featured' : ''}">
-                                ${p.imageUrl ? `
-                                    <div class="home-v2-product-media">
-                                        <img src="${escapeHTML(p.imageUrl)}" alt="${escapeHTML(p.name)}" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+                        ${showcaseProducts.map(p => {
+                            const isApparel = p.category === 'ropa' && Array.isArray(p.variants) && p.variants.length > 0;
+                            const priceLabel = isApparel
+                                ? `Desde ${currency}${Math.min(...p.variants.map(v => Number(v.price) || 0)).toFixed(2)}`
+                                : `${currency}${Number(p.price || 0).toFixed(2)}`;
+                            return `
+                                <article class="home-v2-product-card ${p.featured ? 'is-featured' : ''} btn-home-product-detail" data-product-id="${escapeHTML(p.id)}" role="button" tabindex="0" style="cursor:pointer;">
+                                    ${p.imageUrl ? `
+                                        <div class="home-v2-product-media">
+                                            <img src="${escapeHTML(p.imageUrl)}" alt="${escapeHTML(p.name)}" referrerpolicy="no-referrer" onerror="this.style.display='none'">
+                                        </div>
+                                    ` : `
+                                        <div class="home-v2-product-icon-box">
+                                            <span>${escapeHTML(p.icon || '🛍️')}</span>
+                                        </div>
+                                    `}
+                                    <div class="home-v2-product-body">
+                                        <div class="home-v2-product-name" title="${escapeHTML(p.name)}">${escapeHTML(p.name)}</div>
+                                        ${isApparel
+                                            ? `<div class="home-v2-product-desc" style="color:var(--piu-cyan);">${p.variants.length} prenda(s) • Tallas</div>`
+                                            : (p.description ? `<div class="home-v2-product-desc">${escapeHTML(p.description)}</div>` : '')}
+                                        <div class="home-v2-product-price">${priceLabel}</div>
                                     </div>
-                                ` : `
-                                    <div class="home-v2-product-icon-box">
-                                        <span>${escapeHTML(p.icon || '🛍️')}</span>
-                                    </div>
-                                `}
-                                <div class="home-v2-product-body">
-                                    <div class="home-v2-product-name" title="${escapeHTML(p.name)}">${escapeHTML(p.name)}</div>
-                                    ${p.description ? `<div class="home-v2-product-desc">${escapeHTML(p.description)}</div>` : ''}
-                                    <div class="home-v2-product-price">${currency}${Number(p.price || 0).toFixed(2)}</div>
-                                </div>
-                            </article>
-                        `).join('')}
+                                </article>
+                            `;
+                        }).join('')}
                     </div>
                 </section>
             ` : ''}
@@ -216,4 +224,10 @@ export async function renderBusinessHomeView(container) {
     container.querySelector('#btn-quick-machines')?.addEventListener('click', () => store.setCurrentView('MACHINES'));
     container.querySelector('#btn-quick-download')?.addEventListener('click', () => store.setCurrentView('DOWNLOAD'));
     container.querySelector('#btn-home-view-catalog')?.addEventListener('click', () => store.setCurrentView('CATALOG'));
+    container.querySelectorAll('.btn-home-product-detail').forEach(card => {
+        card.addEventListener('click', () => {
+            store.selectedProductId = card.dataset.productId;
+            store.setCurrentView('PRODUCT_DETAIL');
+        });
+    });
 }
