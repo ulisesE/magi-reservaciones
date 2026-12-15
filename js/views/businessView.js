@@ -236,6 +236,16 @@ export function renderBusinessView(container) {
                                     <input type="url" id="biz-ig" class="cyber-input" value="${business.instagramUrl || ''}" placeholder="https://instagram.com/tuperfil">
                                 </div>
                             </div>
+
+                            <div class="form-group" style="margin-top:10px;">
+                                <label for="biz-primary-social"><span class="neon-arrow">◆</span> ⭐ Red Social Principal (Destacada en Inicio)</label>
+                                <select id="biz-primary-social" class="cyber-select">
+                                    <option value="" ${!business.primarySocial ? 'selected' : ''}>Automática (sin destacar una en especial)</option>
+                                    <option value="whatsapp" ${business.primarySocial === 'whatsapp' ? 'selected' : ''}>💬 WhatsApp</option>
+                                    <option value="instagram" ${business.primarySocial === 'instagram' ? 'selected' : ''}>📸 Instagram</option>
+                                    <option value="facebook" ${business.primarySocial === 'facebook' ? 'selected' : ''}>📘 Facebook</option>
+                                </select>
+                            </div>
                         </div>
                     </div>
 
@@ -1018,6 +1028,7 @@ export function renderBusinessView(container) {
             mapsUrl: container.querySelector('#biz-maps').value.trim(),
             facebookUrl: container.querySelector('#biz-fb').value.trim(),
             instagramUrl: container.querySelector('#biz-ig').value.trim(),
+            primarySocial: container.querySelector('#biz-primary-social')?.value || '',
             openingTime,
             closingTime,
             operatingHours,

@@ -3434,5 +3434,19 @@
     gap: 8px;
 }
 
+.home-v2-action-tile.is-primary-social {
+    border-color: var(--color-neon-lime);
+    background: rgba(104, 242, 5, 0.12);
+    box-shadow: 0 0 14px rgba(104, 242, 5, 0.22);
+    color: var(--color-neon-lime);
+}
+
+.home-v2-social-pill.is-primary-social {
+    border-color: var(--color-neon-lime);
+    background: rgba(104, 242, 5, 0.15);
+    color: var(--color-neon-lime);
+    font-weight: 800;
+}
+
 
 

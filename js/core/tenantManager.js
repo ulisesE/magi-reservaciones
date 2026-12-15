@@ -727,6 +727,7 @@ class TenantManager {
             mapsUrl: businessData.mapsUrl?.trim() || '',
             facebookUrl: businessData.facebookUrl?.trim() || '',
             instagramUrl: businessData.instagramUrl?.trim() || '',
+            primarySocial: businessData.primarySocial || '',
             currency: businessData.currency || 'MXN',
             currencySymbol: businessData.currencySymbol || '$',
             themeId: businessData.themeId || 'phoenix',
