@@ -12,6 +12,7 @@ import { notificationManager } from '../core/notificationManager.js';
 import { pwaManager } from '../core/pwaManager.js';
 import { updateManager, CURRENT_APP_VERSION } from '../core/updateManager.js';
 import { catalogsManager } from '../core/catalogsManager.js';
+import { tournamentManager } from '../core/tournamentManager.js';
 
 export function renderHeader(container) {
     const isLocalSelected = tenantManager.isLocalSelected;
@@ -295,7 +296,7 @@ export function renderHeader(container) {
                             </button>
                         ` : ''}
 
-                        ${(isSuperAdmin || tenantManager.isModuleEnabled('TOURNAMENTS', business)) ? `
+                        ${(isStaff || (tenantManager.isModuleEnabled('TOURNAMENTS', business) && tournamentManager.hasActiveTournaments(business?.id))) ? `
                             <button class="nav-tab ${currentView === 'TOURNAMENTS' ? 'active' : ''}" data-view="TOURNAMENTS" title="Torneos oficiales y llaves en vivo">
                                 <span class="tab-icon">🏅</span>
                                 <span class="tab-text">Torneos</span>

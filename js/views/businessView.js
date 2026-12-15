@@ -528,6 +528,30 @@ export function renderBusinessView(container) {
                                     <input type="text" id="biz-wifi-pass" class="cyber-input" value="${business.wifiPassword || ''}" placeholder="Ej. Phoenix2024">
                                 </div>
                             </div>
+
+                            <div class="form-row grid-2" style="margin-top:14px; padding-top:12px; border-top:1px dashed rgba(255,255,255,0.1);">
+                                <div class="form-group">
+                                    <label for="biz-clip-url"><span class="neon-arrow">◆</span> Clip Destacado (URL TikTok / YouTube / Reel)</label>
+                                    <input type="url" id="biz-clip-url" class="cyber-input" value="${business.featuredClipUrl || ''}" placeholder="https://www.tiktok.com/@tulocal/video/... (opcional)">
+                                    <small style="color:var(--text-muted); font-size:0.74rem;">Si lo dejas vacío, no se mostrará en la portada.</small>
+                                </div>
+                                <div class="form-group">
+                                    <label for="biz-clip-title"><span class="neon-arrow">◆</span> Título del Clip Destacado</label>
+                                    <input type="text" id="biz-clip-title" class="cyber-input" value="${business.featuredClipTitle || ''}" placeholder="Ej. Gargoyle S19 • SSS (@jugador)">
+                                </div>
+                            </div>
+
+                            <div class="form-row grid-2" style="margin-top:10px;">
+                                <div class="form-group">
+                                    <label for="biz-event-title"><span class="neon-arrow">◆</span> Próximo Evento / Aviso Destacado</label>
+                                    <input type="text" id="biz-event-title" class="cyber-input" value="${business.nextEventTitle || ''}" placeholder="Ej. Sábado de Retas Libres (opcional)">
+                                    <small style="color:var(--text-muted); font-size:0.74rem;">Si lo dejas vacío y no hay torneos, no aparecerá en portada.</small>
+                                </div>
+                                <div class="form-group">
+                                    <label for="biz-event-desc"><span class="neon-arrow">◆</span> Fecha y Detalles del Evento</label>
+                                    <input type="text" id="biz-event-desc" class="cyber-input" value="${business.nextEventDesc || ''}" placeholder="Ej. Este Sábado 6:00 PM • Entrada libre">
+                                </div>
+                            </div>
                         </div>
                     </div>
 
@@ -1219,6 +1243,10 @@ export function renderBusinessView(container) {
             rules: container.querySelector('#biz-rules').value.trim(),
             wifiNetwork: container.querySelector('#biz-wifi-net').value.trim(),
             wifiPassword: container.querySelector('#biz-wifi-pass').value.trim(),
+            featuredClipUrl: container.querySelector('#biz-clip-url')?.value.trim() || '',
+            featuredClipTitle: container.querySelector('#biz-clip-title')?.value.trim() || '',
+            nextEventTitle: container.querySelector('#biz-event-title')?.value.trim() || '',
+            nextEventDesc: container.querySelector('#biz-event-desc')?.value.trim() || '',
             disableChangeLocal: container.querySelector('#biz-disable-change-local').checked,
             allowClientCancellation: container.querySelector('#biz-allow-client-cancel') ? container.querySelector('#biz-allow-client-cancel').value === 'true' : (business.allowClientCancellation !== false),
             loyaltyEnabled: container.querySelector('#biz-loyalty-enabled').value === 'true',

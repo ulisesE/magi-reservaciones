@@ -3,8 +3,9 @@
 import { store } from '../core/store.js';
 import { tenantManager } from '../core/tenantManager.js';
 import { pwaManager } from '../core/pwaManager.js';
-import { format12Hour, getBusinessHoursForDate, DAYS_OF_WEEK } from '../core/timeUtils.js';
+import { format12Hour, getBusinessHoursForDate, DAYS_OF_WEEK, formatDateKey, isOverlapping, addMinutesToTime } from '../core/timeUtils.js';
 import { catalogsManager } from '../core/catalogsManager.js';
+import { tournamentManager } from '../core/tournamentManager.js';
 import { escapeHTML } from '../core/securityUtils.js';
 
 const FALLBACK_IMAGE = 'https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=1200&q=80';
@@ -59,11 +60,52 @@ export async function renderBusinessHomeView(container) {
     const nonWhatsappSocials = sortedSocialEntries.filter(s => s.key !== 'whatsapp');
     const featuredSocial = nonWhatsappSocials[0] || null;
 
+    const todayKey = formatDateKey(new Date());
     const todayNum = new Date().getDay();
-    const todayHours = getBusinessHoursForDate(business, new Date().toISOString().slice(0, 10));
+    const todayHours = getBusinessHoursForDate(business, todayKey);
     const todayHoursStr = todayHours.closed
         ? 'Cerrado hoy'
         : `${format12Hour(todayHours.openingTime)} – ${format12Hour(todayHours.closingTime)}`;
+
+    // Disponibilidad en vivo (solo si está abierto hoy y hay máquinas activas)
+    const nowDate = new Date();
+    const nowHHMM = `${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')}`;
+    const nextSlotHHMM = addMinutesToTime(nowHHMM, slotDuration);
+    const todayReservations = (store.reservations || []).filter(r =>
+        r.businessId === business.id &&
+        r.date === todayKey &&
+        r.status !== 'CANCELLED' &&
+        r.status !== 'REJECTED'
+    );
+
+    const liveMachines = (!todayHours.closed && machines.length > 0)
+        ? machines.map(m => {
+            const busyRes = todayReservations.find(r =>
+                r.machineId === m.id &&
+                isOverlapping(nowHHMM, nextSlotHHMM, r.startTime, r.endTime, todayHours.openingTime, todayHours.closingTime)
+            );
+            return {
+                id: m.id,
+                name: m.name,
+                model: m.model || 'PIU',
+                rate: Number(m.hourlyRate || 0),
+                free: !busyRes,
+                busyUntil: busyRes ? format12Hour(busyRes.endTime) : null
+            };
+        })
+        : [];
+    const freeCount = liveMachines.filter(m => m.free).length;
+
+    // Clip destacado (solo si existe URL configurada)
+    const featuredClipUrl = (business.featuredClipUrl || '').trim();
+    const featuredClipTitle = (business.featuredClipTitle || '').trim() || `Clip destacado en ${business.name}`;
+
+    // Próximo evento o torneo activo (solo si existe alguno)
+    const upcomingTour = tournamentManager.getUpcomingTournamentForBusiness(business.id);
+    const nextEventTitle = (business.nextEventTitle || '').trim() || (upcomingTour ? `🏆 ${upcomingTour.name}` : '');
+    const nextEventDesc = (business.nextEventDesc || '').trim() || (upcomingTour ? `${upcomingTour.date} • ${upcomingTour.startTime || '17:00'}${upcomingTour.prizePool ? ` • Premio: ${upcomingTour.prizePool}` : ''}` : '');
+    const hasFeaturedClip = Boolean(featuredClipUrl);
+    const hasNextEvent = Boolean(nextEventTitle);
 
     container.innerHTML = `
         <section class="home-v2-wrapper animate-fade-in">
@@ -139,6 +181,79 @@ export async function renderBusinessHomeView(container) {
                     </button>
                 `}
             </div>
+
+            <!-- En la Sala Ahora (solo si el local está abierto hoy y tiene máquinas) -->
+            ${liveMachines.length > 0 ? `
+                <section class="home-v2-section" style="background:var(--bg-dark-800); border:1px solid ${freeCount > 0 ? 'rgba(104,242,5,0.3)' : 'rgba(255,46,126,0.3)'}; border-radius:var(--radius-md); padding:16px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                        <div style="display:flex; align-items:center; gap:8px; font-weight:800; font-size:0.92rem; color:${freeCount > 0 ? 'var(--color-neon-lime)' : 'var(--color-neon-pink)'};">
+                            <span style="width:9px; height:9px; border-radius:50%; background:${freeCount > 0 ? 'var(--color-neon-lime)' : 'var(--color-neon-pink)'}; box-shadow:0 0 10px ${freeCount > 0 ? 'var(--color-neon-lime)' : 'var(--color-neon-pink)'}; display:inline-block;"></span>
+                            <span>${freeCount > 0 ? `EN LA SALA AHORA: ${freeCount} de ${liveMachines.length} gabinetes libres` : 'EN LA SALA AHORA: Todas ocupadas en este momento'}</span>
+                        </div>
+                        <small style="color:var(--text-muted); font-size:0.75rem;">Disponibilidad en tiempo real</small>
+                    </div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
+                        ${liveMachines.map(m => `
+                            <div style="background:var(--bg-dark-700); border:1px solid ${m.free ? 'rgba(104,242,5,0.35)' : 'rgba(255,255,255,0.07)'}; border-radius:var(--radius-sm); padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:10px; opacity:${m.free ? '1' : '0.72'};">
+                                <div>
+                                    <strong style="font-size:0.9rem; color:#fff; display:block;">🕹️ ${escapeHTML(m.name)}</strong>
+                                    <small style="font-size:0.74rem; color:${m.free ? 'var(--color-neon-lime)' : 'var(--text-muted)'};">
+                                        ${m.free ? `Libre ahora${m.rate > 0 ? ` • ${currency}${m.rate}/h` : ''}` : `Ocupada hasta ${escapeHTML(m.busyUntil)}`}
+                                    </small>
+                                </div>
+                                ${m.free ? `
+                                    <button type="button" class="btn btn-xs btn-home-live-book" style="background:rgba(104,242,5,0.16); border:1px solid var(--color-neon-lime); color:var(--color-neon-lime); font-weight:800;">
+                                        ⚡ Apartar
+                                    </button>
+                                ` : `<span style="font-size:0.72rem; color:var(--text-muted); font-weight:700;">Ocupada</span>`}
+                            </div>
+                        `).join('')}
+                    </div>
+                </section>
+            ` : ''}
+
+            <!-- Clip Destacado y Próximo Evento (solo si están configurados o hay torneo activo) -->
+            ${(hasFeaturedClip || hasNextEvent) ? `
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(280px, 1fr)); gap:14px;">
+                    ${hasFeaturedClip ? `
+                        <article class="home-v2-card" style="border-color:rgba(0,240,255,0.28); display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+                            <div>
+                                <div class="home-v2-card-kicker" style="color:var(--piu-cyan);">🎬 CLIP DESTACADO DE LA SEMANA</div>
+                                <div class="home-v2-card-main" style="margin-top:4px;">${escapeHTML(featuredClipTitle)}</div>
+                                <div class="home-v2-card-meta">Mira el ambiente en sala y ven a superar el score.</div>
+                            </div>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                <a href="${escapeHTML(featuredClipUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="border-color:var(--piu-cyan); color:var(--piu-cyan); text-decoration:none;">
+                                    <span>▶ Ver Clip</span>
+                                </a>
+                                <button type="button" class="btn btn-primary btn-sm btn-home-live-book">
+                                    <span>🕹️ Reservar</span>
+                                </button>
+                            </div>
+                        </article>
+                    ` : ''}
+                    ${hasNextEvent ? `
+                        <article class="home-v2-card" style="border-color:rgba(255,46,126,0.35); background:linear-gradient(155deg, rgba(255,46,126,0.1), rgba(12,20,32,0.95)); display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+                            <div>
+                                <div class="home-v2-card-kicker" style="color:var(--color-neon-pink);">📣 PRÓXIMO EVENTO EN SALA</div>
+                                <div class="home-v2-card-main" style="margin-top:4px;">${escapeHTML(nextEventTitle)}</div>
+                                ${nextEventDesc ? `<div class="home-v2-card-meta">${escapeHTML(nextEventDesc)}</div>` : ''}
+                            </div>
+                            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                                ${upcomingTour ? `
+                                    <button type="button" id="btn-home-go-tournaments" class="btn btn-primary btn-sm glow-red">
+                                        <span>🏅 Ver Torneo</span>
+                                    </button>
+                                ` : `
+                                    <button type="button" class="btn btn-primary btn-sm glow-red btn-home-live-book">
+                                        <span>🎟️ Apartar lugar</span>
+                                    </button>
+                                `}
+                            </div>
+                        </article>
+                    ` : ''}
+                </div>
+            ` : ''}
 
             <!-- Vitrina de Productos (solo si existen productos activos) -->
             ${showCatalog && showcaseProducts.length > 0 ? `
@@ -249,6 +364,10 @@ export async function renderBusinessHomeView(container) {
     container.querySelector('#btn-quick-machines')?.addEventListener('click', () => store.setCurrentView('MACHINES'));
     container.querySelector('#btn-quick-download')?.addEventListener('click', () => store.setCurrentView('DOWNLOAD'));
     container.querySelector('#btn-home-view-catalog')?.addEventListener('click', () => store.setCurrentView('CATALOG'));
+    container.querySelector('#btn-home-go-tournaments')?.addEventListener('click', () => store.setCurrentView('TOURNAMENTS'));
+    container.querySelectorAll('.btn-home-live-book').forEach(btn => {
+        btn.addEventListener('click', () => store.setCurrentView('DAY'));
+    });
     container.querySelectorAll('.btn-home-product-detail').forEach(card => {
         card.addEventListener('click', () => {
             store.selectedProductId = card.dataset.productId;

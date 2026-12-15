@@ -43,6 +43,20 @@ class TournamentManager {
         } catch (e) {}
     }
 
+    hasActiveTournaments(businessId = null) {
+        const list = this.getLocalTournaments();
+        const filtered = businessId ? list.filter(t => t.businessId === businessId) : list;
+        return filtered.length > 0;
+    }
+
+    getUpcomingTournamentForBusiness(businessId) {
+        if (!businessId) return null;
+        const list = this.getLocalTournaments()
+            .filter(t => t.businessId === businessId && t.status !== TOURNAMENT_STATUS.COMPLETED);
+        list.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+        return list[0] || null;
+    }
+
     async getTournaments({ businessId = null, forceRefresh = false } = {}) {
         let list = this.getLocalTournaments();
 
