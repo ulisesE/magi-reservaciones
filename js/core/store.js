@@ -377,7 +377,7 @@ class Store {
         this.currentBusiness = null;
         this.userRole = 'CLIENT'; // 'CLIENT', 'MANAGER', 'SUPERADMIN'
         this.selectedDate = formatDateKey(new Date());
-        this.currentView = 'DAY'; // 'DAY', 'WEEK', 'MONTH', 'MACHINES', 'REQUESTS', 'BUSINESS', 'SUPERADMIN'
+        this.currentView = 'HOME'; // 'HOME', 'DAY', 'WEEK', 'MONTH', 'MACHINES', 'CATALOG', 'REQUESTS', 'BUSINESS', 'SUPERADMIN'
         this.listeners = [];
         this.processedReservationKeys = new Set();
         this.unsubscribeReservations = null;

@@ -88,12 +88,10 @@ class App {
             store.currentView = 'DOWNLOAD';
         } else if (viewFromUrl) {
             store.currentView = viewFromUrl;
-        } else if (hasBusinessInUrl && tenantManager.isLocalSelected && store.currentView === 'DAY' && !authManager.isStaff()) {
-            store.currentView = 'HOME';
-        }
-
-        if (authManager.isSuperAdmin() && store.currentView === 'DAY' && !tenantManager.isLocalSelected) {
+        } else if (authManager.isSuperAdmin() && !tenantManager.isLocalSelected) {
             store.currentView = 'SUPERADMIN';
+        } else if (tenantManager.isLocalSelected) {
+            store.currentView = 'HOME';
         }
 
         // Sincronizar Web App Manifest para la sucursal activa
@@ -217,7 +215,7 @@ class App {
             // GUARDIA 1: SUCURSAL DESHABILITADA (Solo Superadmin puede acceder)
             if (isLocalSelected && activeBusiness && !tenantManager.isBusinessActive(activeBusiness) && !isSuperAdmin) {
                 tenantManager.clearSelectedLocal();
-                store.currentView = 'DAY';
+                store.currentView = 'HOME';
                 renderLandingView(this.mainContent);
                 return;
             }
