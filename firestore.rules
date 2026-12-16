@@ -166,5 +166,16 @@ service cloud.firestore {
     match /piu_challenges/{challengeId} {
       allow read, write: if true;
     }
+
+    // =========================================================================
+    // 11. TORNEOS OFICIALES Y PASARELA DE PAGOS (piu_tournaments, piu_payment_intents)
+    // =========================================================================
+    match /piu_tournaments/{tournamentId} {
+      allow read, write: if true;
+    }
+
+    match /piu_payment_intents/{intentId} {
+      allow read, write: if true;
+    }
   }
 }
