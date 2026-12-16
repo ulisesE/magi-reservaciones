@@ -28,7 +28,7 @@ vi.mock('../js/core/updateManager.js', () => ({
 const { notificationManager } = await import('../js/core/notificationManager.js');
 
 describe('notificationManager role & branch segmentation', () => {
-    it('delivers client challenges and reservations only to the target client', () => {
+    it('delivers client reservations only to the target client', () => {
         notificationManager.activeSessionContext = { id: 'player_1', role: 'CLIENT', businessId: null };
 
         expect(notificationManager.shouldDeliverToCurrentSession({

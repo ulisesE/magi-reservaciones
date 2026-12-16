@@ -37,7 +37,6 @@ export const DEFAULT_BUSINESS_MODULES = {
     machines: true,     // Ficha de Máquinas
     publicCatalog: true,// Catálogo Público de Productos en Sala
     myProfile: true,    // Portal Mi Perfil (Gamer Pass)
-    versus: true,       // Retas PVP & Arena Matchmaking
     tournaments: true   // Torneos Oficiales y Brackets
 };
 
@@ -918,7 +917,6 @@ class TenantManager {
             calendarMonth: rawModules.calendarMonth !== false,
             machines: rawModules.machines !== false,
             myProfile: rawModules.myProfile !== false,
-            versus: rawModules.versus !== false,
             tournaments: rawModules.tournaments !== false
         };
     }
@@ -947,7 +945,6 @@ class TenantManager {
         if (key === 'machines' || key === 'maquinas') return modules.machines !== false;
         if (key === 'catalog' || key === 'publiccatalog' || key === 'catalogo') return modules.publicCatalog !== false;
         if (key === 'myprofile' || key === 'profile' || key === 'perfil') return modules.myProfile !== false;
-        if (key === 'versus' || key === 'retas' || key === 'matchmaking') return modules.versus !== false;
         if (key === 'tournaments' || key === 'torneos') return modules.tournaments !== false;
 
         if (moduleId in modules) {

@@ -303,8 +303,8 @@ export function renderDownloadAppView(container) {
                     <div class="benefit-item">
                         <span class="benefit-icon">🔔</span>
                         <div class="benefit-text">
-                            <strong>Notificaciones de Retas & Turnos</strong>
-                            <p>Recibe avisos inmediatos cuando confirmen tu reserva o cuando alguien te lance un reto en la Arena Versus.</p>
+                            <strong>Notificaciones de Turnos</strong>
+                            <p>Recibe avisos inmediatos cuando confirmen o actualicen tu reservación.</p>
                         </div>
                     </div>
 

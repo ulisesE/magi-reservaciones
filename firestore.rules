@@ -161,14 +161,7 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 10. ARENA VERSUS Y RETAS PVP (piu_challenges)
-    // =========================================================================
-    match /piu_challenges/{challengeId} {
-      allow read, write: if true;
-    }
-
-    // =========================================================================
-    // 11. TORNEOS OFICIALES Y PASARELA DE PAGOS (piu_tournaments, piu_payment_intents)
+    // 10. TORNEOS OFICIALES Y PASARELA DE PAGOS (piu_tournaments, piu_payment_intents)
     // =========================================================================
     match /piu_tournaments/{tournamentId} {
       allow read, write: if true;

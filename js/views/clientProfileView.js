@@ -424,7 +424,6 @@ export async function renderClientProfileView(container) {
                                         <div>⏰ Horario: <strong style="color:var(--piu-cyan);">${timeFormatted}</strong> (${formatDuration(r.durationMinutes)})</div>
                                         <div>👥 Modo: <strong>${r.playersMode === 2 ? '👥 2 Jugadores' : '👤 1 Jugador'}</strong></div>
                                         <div>💰 Tarifa: <strong style="color:var(--color-chartreuse);">${resCurrencySymbol}${r.totalCost} ${resCurrency}</strong></div>
-                                        ${r.isVersusMatch ? `<div style="font-size:0.78rem; color:var(--color-neon-pink); font-weight:bold;">⚔️ Reta PVP Oficial (Arena Versus)</div>` : ''}
                                         ${r.notes ? `<div style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">📝 Notas: "${escapeHTML(r.notes)}"</div>` : ''}
                                     </div>
 

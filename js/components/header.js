@@ -40,7 +40,6 @@ export function renderHeader(container) {
     const showMachines = isSuperAdmin || tenantManager.isModuleEnabled('machines', business);
     const showCatalog = (isSuperAdmin || tenantManager.isModuleEnabled('publicCatalog', business)) && catalogsManager.hasActiveProducts(business?.id);
     const showMyProfile = isSuperAdmin || tenantManager.isModuleEnabled('myProfile', business);
-    const showVersus = isSuperAdmin || tenantManager.isModuleEnabled('versus', business);
 
     // Si estamos en la pantalla de bienvenida (sin local seleccionado)
     if (!isLocalSelected && !isSuperAdmin) {
@@ -473,7 +472,7 @@ export function renderHeader(container) {
                             <h3 style="color:#ffffff; margin:0 0 4px 0;">Notificaciones Activas</h3>
                             <span class="badge badge-success" style="font-size:0.75rem;">🟢 Permiso Concedido en el Navegador</span>
                             <p style="color:var(--text-muted); font-size:0.85rem; margin:12px auto; max-width:380px;">
-                                Recibirás alertas flotantes del sistema cuando recibas retos PVP en la <strong>Arena Versus</strong> o cuando el encargado apruebe tus reservaciones.
+                                Recibirás alertas flotantes del sistema cuando el encargado apruebe o actualice tus reservaciones.
                             </p>
                             <div style="margin-top:16px;">
                                 <button type="button" class="btn btn-primary btn-sm glow-red" id="btn-send-test-notif">

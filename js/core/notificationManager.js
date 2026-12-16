@@ -7,7 +7,6 @@ class NotificationManager {
         this.swRegistration = null;
         this.isInitialized = false;
         this.realtimeUnsubscribers = [];
-        this.knownChallengeIds = new Set();
         this.knownReservationIds = new Set();
         this.hasInitializedSnapshot = false;
         this.activeSessionContext = null;
@@ -69,11 +68,11 @@ class NotificationManager {
         try {
             const permission = await Notification.requestPermission();
             if (permission === 'granted') {
-                toast.success("🔔 ¡Notificaciones activadas! Recibirás alertas de retas y reservaciones.");
+                toast.success("🔔 ¡Notificaciones activadas! Recibirás alertas de tus reservaciones.");
                 // Enviar notificación de bienvenida
                 await this.sendNotification({
                     title: '🎮 RevelVO Play',
-                    body: '¡Notificaciones activadas con éxito! Te avisaremos cuando recibas retos o tus reservas sean confirmadas.',
+                    body: '¡Notificaciones activadas con éxito! Te avisaremos cuando tus reservas sean confirmadas.',
                     tag: 'welcome-notification'
                 });
                 return true;
@@ -176,31 +175,6 @@ class NotificationManager {
     // =========================================================================
 
     /**
-     * Alerta de Reto PVP Recibido
-     */
-    async notifyChallengeReceived({ challengerName, league = 'Liga C', date, startTime, businessName, challengeId }) {
-        return this.sendNotification({
-            title: `⚔️ ¡Nuevo Reto de ${challengerName}!`,
-            body: `@${challengerName} (${league}) te ha desafiado a una reta para el ${date} a las ${startTime} en ${businessName || 'la Sala'}. ¡Entra a responder!`,
-            tag: `challenge-received-${challengeId}`,
-            url: `/?view=VERSUS&challenge=${challengeId}`,
-            requireInteraction: true
-        });
-    }
-
-    /**
-     * Alerta de Reto Aceptado
-     */
-    async notifyChallengeAccepted({ opponentName, date, startTime, businessName, challengeId }) {
-        return this.sendNotification({
-            title: `🟢 ¡Reto Aceptado con ${opponentName}!`,
-            body: `El encuentro ha sido confirmado para el ${date} a las ${startTime} en ${businessName}. La reservación ya está agendada.`,
-            tag: `challenge-accepted-${challengeId}`,
-            url: `/?view=VERSUS&challenge=${challengeId}`
-        });
-    }
-
-    /**
      * Alerta de Estado de Reservación (Aprobada / Modificada)
      */
     async notifyBookingStatus({ status, date, startTime, machineName, businessName, reservationId }) {
@@ -232,7 +206,7 @@ class NotificationManager {
 
     /**
      * Escuchador reactivo en tiempo real para disparar notificaciones segmentadas por ROL:
-     * 1. JUGADORES (CLIENT): Retos propios, contrapropuestas y estado de sus reservaciones.
+     * 1. JUGADORES (CLIENT): Estado de sus reservaciones.
      * 2. ENCARGADOS/LOCATARIOS (MANAGER/STAFF): Nuevas solicitudes y cancelaciones de SU sucursal.
      * 3. SUPERADMINISTRADOR (SUPERADMIN): Alertas globales de la red y registros de auditoría.
      */
@@ -258,87 +232,7 @@ class NotificationManager {
             // A. NOTIFICACIONES PARA JUGADORES (CLIENT)
             // =========================================================================
             if (isClient && currentUser.id) {
-                // 1. Retos donde soy el retado (opponent)
-                const qIncomingChallenges = query(
-                    collection(db, COLLECTIONS.CHALLENGES),
-                    where("opponent.id", "==", currentUser.id)
-                );
-
-                const unsubIncoming = onSnapshot(qIncomingChallenges, (snapshot) => {
-                    snapshot.docChanges().forEach((change) => {
-                        const chal = { id: change.doc.id, ...change.doc.data() };
-                        
-                        if (change.type === 'added') {
-                            if (this.hasInitializedSnapshot && !this.knownChallengeIds.has(chal.id)) {
-                                if (chal.status === 'PENDING' && chal.turn === currentUser.id) {
-                                    this.notifyChallengeReceived({
-                                        challengerName: chal.challenger.name,
-                                        league: chal.challenger.league,
-                                        date: chal.schedule.date,
-                                        startTime: chal.schedule.startTime,
-                                        businessName: chal.location.businessName || chal.location.externalName,
-                                        challengeId: chal.id
-                                    });
-                                }
-                            }
-                            this.knownChallengeIds.add(chal.id);
-                        } else if (change.type === 'modified') {
-                            if (chal.status === 'COUNTER_OFFERED' && chal.turn === currentUser.id) {
-                                this.sendNotification({
-                                    title: `🔄 Contrapropuesta de ${chal.challenger.name}`,
-                                    body: `Ha propuesto un nuevo horario: ${chal.schedule.date} a las ${chal.schedule.startTime} en ${chal.location.businessName || chal.location.externalName}.`,
-                                    tag: `challenge-counter-${chal.id}`,
-                                    url: `/?view=VERSUS&challenge=${chal.id}`
-                                });
-                            }
-                        }
-                    });
-                }, (err) => {
-                    console.warn("ℹ️ Escuchador de retos entrantes:", err.message);
-                });
-                this.realtimeUnsubscribers.push(unsubIncoming);
-
-                // 2. Retos donde soy el retador (challenger) y el rival aceptó o contrapropuso
-                const qOutgoingChallenges = query(
-                    collection(db, COLLECTIONS.CHALLENGES),
-                    where("challenger.id", "==", currentUser.id)
-                );
-
-                const unsubOutgoing = onSnapshot(qOutgoingChallenges, (snapshot) => {
-                    snapshot.docChanges().forEach((change) => {
-                        const chal = { id: change.doc.id, ...change.doc.data() };
-                        if (change.type === 'modified' && this.hasInitializedSnapshot) {
-                            if (chal.status === 'ACCEPTED') {
-                                this.notifyChallengeAccepted({
-                                    opponentName: chal.opponent.name,
-                                    date: chal.schedule.date,
-                                    startTime: chal.schedule.startTime,
-                                    businessName: chal.location.businessName || chal.location.externalName,
-                                    challengeId: chal.id
-                                });
-                            } else if (chal.status === 'COUNTER_OFFERED' && chal.turn === currentUser.id) {
-                                this.sendNotification({
-                                    title: `🔄 Contrapropuesta de ${chal.opponent.name}`,
-                                    body: `Ha propuesto un nuevo horario: ${chal.schedule.date} a las ${chal.schedule.startTime} en ${chal.location.businessName || chal.location.externalName}.`,
-                                    tag: `challenge-counter-${chal.id}`,
-                                    url: `/?view=VERSUS&challenge=${chal.id}`
-                                });
-                            } else if (chal.status === 'REJECTED') {
-                                this.sendNotification({
-                                    title: `❌ Reto Declinado`,
-                                    body: `${chal.opponent.name} no pudo aceptar el reto para el ${chal.schedule.date}.`,
-                                    tag: `challenge-rejected-${chal.id}`,
-                                    url: `/?view=VERSUS`
-                                });
-                            }
-                        }
-                    });
-                }, (err) => {
-                    console.warn("ℹ️ Escuchador de retos salientes:", err.message);
-                });
-                this.realtimeUnsubscribers.push(unsubOutgoing);
-
-                // 3. Reservaciones propias del cliente
+                // Reservaciones propias del cliente
                 const qReservations = query(
                     collection(db, COLLECTIONS.RESERVATIONS),
                     where("clientId", "==", currentUser.id)

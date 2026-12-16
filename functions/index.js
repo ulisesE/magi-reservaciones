@@ -1,6 +1,5 @@
 const { onRequest } = require("firebase-functions/v2/https");
-const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
-const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { onDocumentCreated, onDocumentUpdated } = require("firebase-functions/v2/firestore");
 const admin = require("firebase-admin");
 
 if (!admin.apps.length) {
@@ -276,124 +275,8 @@ exports.onReservationUpdated = onDocumentUpdated("piu_reservations/{reservationI
     }
 });
 
-exports.onChallengeWritten = onDocumentWritten("piu_challenges/{challengeId}", async (event) => {
-    const before = event.data?.before?.data() || null;
-    const after = event.data?.after?.data() || null;
-    if (!after) return;
-
-    const statusChanged = !before || before.status !== after.status;
-    const turnChanged = before && before.turn !== after.turn;
-    if (!statusChanged && !turnChanged) return;
-
-    const challengerId = after.challenger?.id;
-    const opponentId = after.opponent?.id;
-    const dateStr = after.schedule?.date || after.date || "";
-    const timeStr = after.schedule?.startTime || after.startTime || "";
-    const localName = after.location?.businessName || after.location?.externalName || "la Sala";
-
-    let targetIds = [];
-    let title = "⚔️ Actualización de Reta PVP";
-    let body = "Hay novedades en tu reto de Arena Versus.";
-
-    // Retos PVP pertenecen exclusivamente al Nivel Cliente (los jugadores involucrados)
-    if (!before && after.status === "PENDING") {
-        targetIds = [opponentId];
-        title = `⚔️ ¡Nuevo Reto de ${after.challenger?.name || "Rival"}!`;
-        body = `Te desafiaron para el ${dateStr} a las ${timeStr} en ${localName}. ¡Entra a responder!`;
-    } else if (after.status === "COUNTER_OFFERED") {
-        const nextPlayerId = after.turn === challengerId ? challengerId : opponentId;
-        const senderName = nextPlayerId === challengerId ? (after.opponent?.name || "Tu rival") : (after.challenger?.name || "Tu rival");
-        targetIds = [nextPlayerId];
-        title = `🔄 Contrapropuesta de ${senderName}`;
-        body = `Propuso nuevo horario: ${dateStr} a las ${timeStr} en ${localName}.`;
-    } else if (after.status === "ACCEPTED") {
-        targetIds = [challengerId, opponentId];
-        title = "🟢 ¡Reto Aceptado!";
-        body = `Duelo confirmado para el ${dateStr} a las ${timeStr} en ${localName}. ¡Prepárate!`;
-    } else if (after.status === "REJECTED") {
-        targetIds = [challengerId];
-        title = "❌ Reto Declinado";
-        body = `${after.opponent?.name || "Tu rival"} no pudo aceptar el reto del ${dateStr}.`;
-    } else {
-        return;
-    }
-
-    for (const uid of targetIds) {
-        if (!uid) continue;
-        const tokens = await collectTokensForUserIds("piu_players", [uid], "CLIENT");
-        if (tokens.length === 0) continue;
-        await sendFcmMulticast(tokens, {
-            title,
-            body,
-            url: `/?view=VERSUS&challenge=${event.params.challengeId}`,
-            tag: `challenge-${event.params.challengeId}`,
-            data: {
-                type: "CHALLENGE_UPDATE",
-                targetRole: "CLIENT",
-                targetUserId: uid,
-                challengeId: event.params.challengeId,
-                status: after.status
-            }
-        });
-    }
-});
-
 // ============================================================================
-// 3. RECORDATORIOS AUTOMÁTICOS (CRON CADA 15 MINUTOS - NIVEL CLIENTE)
-// ============================================================================
-
-exports.sendReservationReminders = onSchedule("every 15 minutes", async () => {
-    const now = new Date();
-    const mxNow = new Date(now.getTime() - 6 * 60 * 60 * 1000);
-    const todayKey = mxNow.toISOString().slice(0, 10);
-    const currentMinutes = mxNow.getUTCHours() * 60 + mxNow.getUTCMinutes();
-
-    try {
-        const snap = await db.collection("piu_reservations")
-            .where("date", "==", todayKey)
-            .where("status", "==", "CONFIRMED")
-            .get();
-
-        for (const docSnap of snap.docs) {
-            const res = docSnap.data();
-            const targetClientId = res.clientId || res.playerId;
-            if (res.reminderSent || !targetClientId || !res.startTime) continue;
-
-            const [hh, mm] = String(res.startTime).split(":").map(Number);
-            if (Number.isNaN(hh) || Number.isNaN(mm)) continue;
-            const startMinutes = hh * 60 + mm;
-            const diff = startMinutes - currentMinutes;
-
-            if (diff >= 15 && diff <= 45) {
-                const tokens = await collectTokensForUserIds("piu_players", [targetClientId], "CLIENT");
-                if (tokens.length > 0) {
-                    await sendFcmMulticast(tokens, {
-                        title: "⏰ ¡Tu turno inicia pronto!",
-                        body: `Tu sesión de Pump It Up en ${res.businessName || "la sala"} es hoy a las ${res.startTime} (en ~${diff} min).`,
-                        url: `/?local=${res.businessId || ""}&view=MY_PROFILE`,
-                        tag: `reminder-${docSnap.id}`,
-                        data: {
-                            type: "RESERVATION_REMINDER",
-                            targetRole: "CLIENT",
-                            targetUserId: targetClientId,
-                            businessId: res.businessId || "",
-                            reservationId: docSnap.id
-                        }
-                    });
-                }
-                await docSnap.ref.update({
-                    reminderSent: true,
-                    reminderSentAt: new Date().toISOString()
-                });
-            }
-        }
-    } catch (err) {
-        console.error("Error en sendReservationReminders:", err);
-    }
-});
-
-// ============================================================================
-// 4. PASARELA DE PAGOS / ANTICIPOS Y WEBHOOK DE CONCILIACIÓN AUTOMÁTICA
+// 3. PASARELA DE PAGOS / ANTICIPOS Y WEBHOOK DE CONCILIACIÓN AUTOMÁTICA
 // ============================================================================
 
 exports.createPaymentLink = onRequest({ cors: true }, async (req, res) => {

@@ -120,7 +120,6 @@ export const COLLECTIONS = {
     PRODUCTS: `${FIRESTORE_PREFIX}_products`,
     REWARDS: `${FIRESTORE_PREFIX}_rewards`,
     MACHINE_SCHEDULES: `${FIRESTORE_PREFIX}_machine_schedules`,
-    CHALLENGES: `${FIRESTORE_PREFIX}_challenges`,
     TOURNAMENTS: `${FIRESTORE_PREFIX}_tournaments`,
     PAYMENT_INTENTS: `${FIRESTORE_PREFIX}_payment_intents`
 };
