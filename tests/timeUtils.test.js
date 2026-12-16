@@ -23,7 +23,7 @@ vi.mock('../js/core/store.js', () => ({
     store: {}
 }));
 
-const { isOverlapping, calculateBookingCost, addMinutesToTime } = await import('../js/core/timeUtils.js');
+const { isOverlapping, calculateBookingCost, addMinutesToTime, isBusinessOpenNow } = await import('../js/core/timeUtils.js');
 
 describe('timeUtils', () => {
     it('detects overlapping time intervals including overnight hours', () => {
@@ -40,5 +40,13 @@ describe('timeUtils', () => {
 
     it('adds minutes across midnight', () => {
         expect(addMinutesToTime('23:30', 60)).toBe('00:30');
+    });
+
+    it('checks whether business is open right now including overnight schedules', () => {
+        expect(isBusinessOpenNow('10:00', '16:00', '23:00', false)).toBe(false);
+        expect(isBusinessOpenNow('16:00', '16:00', '23:00', false)).toBe(true);
+        expect(isBusinessOpenNow('23:00', '16:00', '23:00', false)).toBe(false);
+        expect(isBusinessOpenNow('01:00', '16:00', '02:00', false)).toBe(true);
+        expect(isBusinessOpenNow('18:00', '16:00', '23:00', true)).toBe(false);
     });
 });

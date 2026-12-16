@@ -177,5 +177,9 @@ service cloud.firestore {
     match /piu_payment_intents/{intentId} {
       allow read, write: if true;
     }
+
+    match /piu_module_usage/{usageId} {
+      allow read, write: if true;
+    }
   }
 }

@@ -100,6 +100,20 @@ export function timeToMinutes(timeStr) {
     return (h * 60) + m;
 }
 
+export function isBusinessOpenNow(nowHHMM, openingTime = '11:00', closingTime = '22:00', isClosed = false) {
+    if (isClosed) return false;
+    const nowMin = timeToMinutes(nowHHMM);
+    const openMin = timeToMinutes(openingTime);
+    const closeMin = timeToMinutes(closingTime);
+
+    if (openMin === closeMin) return true; // 24 horas
+    if (closeMin > openMin) {
+        return nowMin >= openMin && nowMin < closeMin;
+    }
+    // Horario nocturno que cruza medianoche (ej. 16:00 a 02:00)
+    return nowMin >= openMin || nowMin < closeMin;
+}
+
 /**
  * Convierte minutos desde la medianoche a 'HH:mm' (con soporte de envoltura de medianoche)
  */

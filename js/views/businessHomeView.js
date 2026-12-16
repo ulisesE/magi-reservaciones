@@ -3,7 +3,7 @@
 import { store } from '../core/store.js';
 import { tenantManager } from '../core/tenantManager.js';
 import { pwaManager } from '../core/pwaManager.js';
-import { format12Hour, getBusinessHoursForDate, DAYS_OF_WEEK, formatDateKey, isOverlapping, addMinutesToTime } from '../core/timeUtils.js';
+import { format12Hour, getBusinessHoursForDate, DAYS_OF_WEEK, formatDateKey, isOverlapping, addMinutesToTime, isBusinessOpenNow, timeToMinutes } from '../core/timeUtils.js';
 import { catalogsManager } from '../core/catalogsManager.js';
 import { tournamentManager } from '../core/tournamentManager.js';
 import { escapeHTML } from '../core/securityUtils.js';
@@ -67,9 +67,10 @@ export async function renderBusinessHomeView(container) {
         ? 'Cerrado hoy'
         : `${format12Hour(todayHours.openingTime)} – ${format12Hour(todayHours.closingTime)}`;
 
-    // Disponibilidad en vivo (solo si está abierto hoy y hay máquinas activas)
+    // Disponibilidad en vivo (solo si está abierto EN ESTE MOMENTO y hay máquinas activas)
     const nowDate = new Date();
     const nowHHMM = `${String(nowDate.getHours()).padStart(2, '0')}:${String(nowDate.getMinutes()).padStart(2, '0')}`;
+    const isOpenRightNow = isBusinessOpenNow(nowHHMM, todayHours.openingTime, todayHours.closingTime, todayHours.closed);
     const nextSlotHHMM = addMinutesToTime(nowHHMM, slotDuration);
     const todayReservations = (store.reservations || []).filter(r =>
         r.businessId === business.id &&
@@ -78,7 +79,7 @@ export async function renderBusinessHomeView(container) {
         r.status !== 'REJECTED'
     );
 
-    const liveMachines = (!todayHours.closed && machines.length > 0)
+    const liveMachines = (isOpenRightNow && machines.length > 0)
         ? machines.map(m => {
             const busyRes = todayReservations.find(r =>
                 r.machineId === m.id &&
@@ -95,6 +96,14 @@ export async function renderBusinessHomeView(container) {
         })
         : [];
     const freeCount = liveMachines.filter(m => m.free).length;
+
+    const statusPillText = todayHours.closed
+        ? '🔴 Cerrado hoy'
+        : isOpenRightNow
+            ? `🟢 Abierto ahora • ${todayHoursStr}`
+            : (timeToMinutes(nowHHMM) < timeToMinutes(todayHours.openingTime)
+                ? `🕒 Abre hoy a las ${format12Hour(todayHours.openingTime)} • ${todayHoursStr}`
+                : `🔴 Cerrado ahora • Hoy ${todayHoursStr}`);
 
     // Clip destacado (solo si existe URL configurada)
     const featuredClipUrl = (business.featuredClipUrl || '').trim();
@@ -115,8 +124,8 @@ export async function renderBusinessHomeView(container) {
                 <div class="home-v2-hero-overlay"></div>
                 <div class="home-v2-hero-inner">
                     <div class="home-v2-hero-info">
-                        <div class="home-v2-status-pill ${todayHours.closed ? 'is-closed' : 'is-open'}">
-                            <span>${todayHours.closed ? '🔴 Cerrado hoy' : `🟢 Abierto hoy • ${todayHoursStr}`}</span>
+                        <div class="home-v2-status-pill ${isOpenRightNow ? 'is-open' : 'is-closed'}">
+                            <span>${statusPillText}</span>
                         </div>
                         <h1 class="home-v2-title">${escapeHTML(business.logoIcon || '🕹️')} ${escapeHTML(business.name)}</h1>
                         <p class="home-v2-tagline">${escapeHTML(business.tagline || 'Tu espacio para jugar, reservar y disfrutar.')}</p>
