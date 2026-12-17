@@ -1,55 +1,27 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
+
     // =========================================================================
-    // FUNCIONES AUXILIARES DE AUTORIZACIÓN Y ROLES (MAGI SECURITY ENGINE - MODO HÍBRIDO)
-    // Permite compatibilidad con Firebase Auth y con identificadores de catálogo heredados
+    // FUNCIONES AUXILIARES (MODO HÍBRIDO SEGURO)
     // =========================================================================
-    
+
     function isAuthenticated() {
       return request.auth != null;
     }
-    
-    function isStaffUser() {
-      return isAuthenticated() && exists(/databases/$(database)/documents/piu_staff_users/$(request.auth.uid));
-    }
-    
-    function getStaffDoc() {
-      return get(/databases/$(database)/documents/piu_staff_users/$(request.auth.uid)).data;
-    }
-    
-    function isSuperAdmin() {
-      return isAuthenticated() && (
-        (isStaffUser() && getStaffDoc().role == 'SUPERADMIN')
-        || (request.auth.token.role == 'SUPERADMIN')
-      );
-    }
-    
-    function isManagerForBusiness(bizId) {
-      return isAuthenticated() && (
-        isSuperAdmin() ||
-        (isStaffUser() && 
-         getStaffDoc().role == 'MANAGER' && 
-         (bizId != null && getStaffDoc().businessId == bizId))
-      );
-    }
-    
-    function isOwnerPlayer(playerId) {
-      return isAuthenticated() && (request.auth.uid == playerId);
-    }
 
     // =========================================================================
-    // 1. NEGOCIOS Y CONFIGURACIÓN MULTI-TENANT (piu_businesses, piu_system_settings)
+    // 1. NEGOCIOS Y CONFIGURACIÓN MULTI-TENANT
     // =========================================================================
     match /piu_businesses/{businessId} {
       allow read: if true;
-      allow write: if true;
+      allow create, update: if isAuthenticated();
+      allow delete: if isAuthenticated();
     }
 
     match /piu_system_settings/{settingId} {
       allow read: if true;
-      allow write: if true;
+      allow write: if isAuthenticated();
     }
 
     // =========================================================================
@@ -57,122 +29,143 @@ service cloud.firestore {
     // =========================================================================
     match /piu_machines/{machineId} {
       allow read: if true;
-      allow write: if true;
+      allow write: if isAuthenticated();
     }
-    
+
     match /piu_operating_rules/{ruleId} {
       allow read: if true;
-      allow write: if true;
+      allow write: if isAuthenticated();
     }
-    
+
     match /piu_machine_features/{featureId} {
       allow read: if true;
-      allow write: if true;
+      allow write: if isAuthenticated();
     }
 
     match /piu_game_versions/{versionId} {
       allow read: if true;
-      allow write: if true;
+      allow write: if isAuthenticated();
     }
-    
+
     match /piu_cabinet_models/{modelId} {
       allow read: if true;
-      allow write: if true;
+      allow write: if isAuthenticated();
     }
 
     // =========================================================================
-    // 3. CATÁLOGO DE PRODUCTOS Y PRECIOS POR SUCURSAL (piu_products)
+    // 3. CATÁLOGO DE PRODUCTOS Y PRECIOS POR SUCURSAL
     // =========================================================================
     match /piu_products/{productId} {
       allow read: if true;
-      allow write: if true;
+      allow write: if isAuthenticated();
     }
 
     // =========================================================================
-    // 4. PERSONAL Y ENCARGADOS (piu_staff_users)
+    // 4. PERSONAL Y ENCARGADOS
     // =========================================================================
     match /piu_staff_users/{userId} {
+      // Se mantiene lectura para validar login antes de Firebase Auth
       allow read: if true;
-      allow write: if true;
+      allow write: if isAuthenticated();
     }
 
     // =========================================================================
-    // 5. JUGADORES Y DIRECTORIO GLOBAL (piu_players y users legacy)
-    // Compatible con cuentas migrándose a Firebase Auth y cuentas clásicas
+    // 5. JUGADORES Y DIRECTORIO GLOBAL
     // =========================================================================
     match /piu_players/{playerId} {
+      // Lectura necesaria para login/búsqueda y registro de nuevos jugadores
       allow read: if true;
-      allow write: if true;
+      allow create: if true;
+      allow update, delete: if isAuthenticated();
     }
 
     match /users/{userId} {
-      allow read: if true;
-      allow write: if true;
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
     }
 
     // =========================================================================
-    // 6. RESERVACIONES (piu_reservations) Y CALENDARIOS (piu_machine_schedules)
+    // 6. RESERVACIONES Y CALENDARIOS
     // =========================================================================
     match /piu_reservations/{reservationId} {
       allow read: if true;
-      allow create, update, delete: if true;
+      // Invitados sin login solo pueden crear reservas en estado PENDING
+      allow create: if isAuthenticated() || (
+        request.resource.data.status == 'PENDING' &&
+        request.resource.data.businessId is string &&
+        request.resource.data.machineId is string &&
+        request.resource.data.date is string
+      );
+      allow update, delete: if isAuthenticated();
     }
 
     match /piu_machine_schedules/{scheduleId} {
       allow read: if true;
-      allow write: if true;
+      // Permite bloquear slots en transacciones atómicas de reservas PENDING (incluyendo invitados)
+      allow create, update: if isAuthenticated() || (
+        request.resource.data.businessId is string &&
+        request.resource.data.machineId is string &&
+        request.resource.data.date is string &&
+        request.resource.data.slots is list
+      );
+      allow delete: if isAuthenticated();
     }
 
     // =========================================================================
-    // 7. OPERACIONES MONETARIAS Y CONSUMOS (piu_consumptions, piu_player_accounts)
+    // 7. OPERACIONES MONETARIAS Y CONSUMOS (INMUTABILIDAD FINANCIERA)
     // =========================================================================
     match /piu_consumptions/{consumptionId} {
-      allow read: if true;
-      allow create, update: if true;
-      allow delete: if false; // Inmutabilidad financiera
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated();
+      allow delete: if false;
     }
 
     match /piu_player_accounts/{accountId} {
-      allow read: if true;
-      allow write: if true;
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated();
     }
 
     // =========================================================================
-    // 8. PROGRAMA DE LEALTAD Y RECOMPENSAS (piu_loyalty_rewards, piu_redemptions)
+    // 8. PROGRAMA DE LEALTAD Y RECOMPENSAS
     // =========================================================================
     match /piu_loyalty_rewards/{rewardId} {
       allow read: if true;
-      allow write: if true;
+      allow write: if isAuthenticated();
     }
 
     match /piu_redemptions/{redemptionId} {
-      allow read: if true;
-      allow create, update: if true;
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated();
       allow delete: if false;
     }
 
     // =========================================================================
-    // 9. AUDITORÍA OBLIGATORIA (piu_audit_logs)
+    // 9. AUDITORÍA OBLIGATORIA (INMUTABLE)
     // =========================================================================
     match /piu_audit_logs/{logId} {
-      allow read: if true;
+      allow read: if isAuthenticated();
       allow create: if true;
-      allow update, delete: if false; // Inmutable
+      allow update, delete: if false;
     }
 
     // =========================================================================
-    // 10. TORNEOS OFICIALES Y PASARELA DE PAGOS (piu_tournaments, piu_payment_intents)
+    // 10. TORNEOS, PAGOS Y ANALÍTICA DE MÓDULOS
     // =========================================================================
     match /piu_tournaments/{tournamentId} {
-      allow read, write: if true;
+      allow read: if true;
+      allow write: if isAuthenticated();
     }
 
     match /piu_payment_intents/{intentId} {
-      allow read, write: if true;
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated();
+      allow delete: if false;
     }
 
     match /piu_module_usage/{usageId} {
-      allow read, write: if true;
+      allow read: if isAuthenticated();
+      allow create, update: if true;
+      allow delete: if false;
     }
   }
 }

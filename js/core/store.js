@@ -1110,6 +1110,15 @@ class Store {
 
         // 1. TRANSACCIÓN ATÓMICA CON BLOQUEO CONCURRENTE DE SLOTS E IDEMPOTENCIA EN FIRESTORE
         if (isFirebaseAvailable && db) {
+            if (typeof authManager.ensureAuthReady === 'function') {
+                await authManager.ensureAuthReady(3000);
+            }
+
+            if (isStaff && typeof authManager.hasFirebaseAuthSession === 'function' && !authManager.hasFirebaseAuthSession()) {
+                const staleAuthErr = new Error("Tu sesión de seguridad en Firebase expiró o no está activa. Cierra sesión y vuelve a iniciar sesión para confirmar reservaciones.");
+                handleAppError(staleAuthErr, { context: "Error en creación atómica de reservación", showToast: true, rethrow: true });
+            }
+
             try {
                 await runTransaction(db, async (transaction) => {
                     // 1. TODAS LAS LECTURAS (READS) PRIMERO
@@ -1235,6 +1244,15 @@ class Store {
                     }
                 });
             } catch (err) {
+                if (
+                    err?.code === 'permission-denied' &&
+                    authManager.getCurrentUser() &&
+                    typeof authManager.hasFirebaseAuthSession === 'function' &&
+                    !authManager.hasFirebaseAuthSession()
+                ) {
+                    const sessionErr = new Error("Tu sesión de seguridad en Firebase expiró o no está activa. Cierra sesión y vuelve a iniciar sesión.");
+                    handleAppError(sessionErr, { context: "Error en creación atómica de reservación", showToast: true, rethrow: true });
+                }
                 handleAppError(err, { context: "Error en creación atómica de reservación", showToast: true, rethrow: true });
             }
         }

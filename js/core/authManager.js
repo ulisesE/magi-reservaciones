@@ -25,7 +25,7 @@ import {
 } from '../firebaseConfig.js';
 import { tenantManager } from './tenantManager.js';
 import { loyaltyManager } from './loyaltyManager.js';
-import { hashPin, verifyPin, sanitizeUserSession } from './securityUtils.js';
+import { hashPin, verifyPin, sanitizeUserSession, buildFirebaseAuthEmails } from './securityUtils.js';
 import { auditLogger, AUDIT_ACTIONS } from './auditLogger.js';
 import { handleAppError } from './errorHandler.js';
 import { notificationManager } from './notificationManager.js';
@@ -111,7 +111,20 @@ class AuthManager {
             try { this.clientUsers = JSON.parse(localClients); } catch (e) { this.clientUsers = []; }
         }
 
-        // 2. Control reactivo de sesión con Firebase Auth (Solo lee si no hay sesión local válida)
+        // 2. Recuperar sesión guardada localmente primero (Zero-Read: evita race condition con onAuthStateChanged)
+        const savedSession = localStorage.getItem(AUTH_STORAGE_KEY);
+        if (savedSession) {
+            try {
+                const user = JSON.parse(savedSession);
+                if (user && user.id) {
+                    this.currentUser = sanitizeUserSession(user);
+                }
+            } catch (e) {
+                console.warn("Error parseando sesión guardada:", e);
+            }
+        }
+
+        // 3. Control reactivo de sesión con Firebase Auth (Solo lee si no hay sesión local válida)
         if (canMakeFirestoreRead() && auth) {
             onAuthStateChanged(auth, async (fbUser) => {
                 if (fbUser && (!this.currentUser || this.currentUser.authUid !== fbUser.uid)) {
@@ -138,22 +151,112 @@ class AuthManager {
                     }
                 }
             });
-        }
 
-        // 3. Recuperar sesión guardada localmente (Zero-Read: lectura directa de LocalStorage)
-        const savedSession = localStorage.getItem(AUTH_STORAGE_KEY);
-        if (savedSession) {
-            try {
-                const user = JSON.parse(savedSession);
-                if (user && user.id) {
-                    this.currentUser = sanitizeUserSession(user);
-                }
-            } catch (e) {
-                console.warn("Error parseando sesión guardada:", e);
+            // Esperar restauración inicial de Firebase Auth (IndexedDB) sin bloquear en caso offline
+            await this.ensureAuthReady(2500);
+            if (this.currentUser && !this.hasFirebaseAuthSession()) {
+                console.warn("⚠️ [AuthManager] Sesión local activa sin token de Firebase Auth. Si una escritura es rechazada por permisos, cierra sesión y vuelve a iniciar sesión.");
             }
         }
 
         return this.currentUser;
+    }
+
+    /**
+     * Espera a que Firebase Auth termine de restaurar su sesión persistente antes de escribir en Firestore.
+     */
+    async ensureAuthReady(timeoutMs = 3000) {
+        if (!isFirebaseAvailable || !auth) return null;
+        if (auth.currentUser) return auth.currentUser;
+
+        if (typeof auth.authStateReady === 'function') {
+            try {
+                await Promise.race([
+                    auth.authStateReady(),
+                    new Promise(resolve => setTimeout(resolve, timeoutMs))
+                ]);
+            } catch (e) {
+                console.warn("[AuthManager] Error esperando authStateReady:", e);
+            }
+        }
+        return auth.currentUser || null;
+    }
+
+    /**
+     * Indica si existe un token activo de Firebase Auth (request.auth != null en Firestore Rules).
+     */
+    hasFirebaseAuthSession() {
+        return Boolean(isFirebaseAvailable && auth && auth.currentUser);
+    }
+
+    async _signInOrCreateEmailAuth(email, password) {
+        try {
+            const cred = await signInWithEmailAndPassword(auth, email, password);
+            return { uid: cred.user.uid, errorCode: null };
+        } catch (authErr) {
+            const code = authErr?.code || '';
+            if (code === 'auth/user-not-found' || code === 'auth/invalid-credential' || code === 'auth/wrong-password') {
+                try {
+                    const newCred = await createUserWithEmailAndPassword(auth, email, password);
+                    return { uid: newCred.user.uid, errorCode: null };
+                } catch (createErr) {
+                    const createCode = createErr?.code || '';
+                    if (createCode === 'auth/email-already-in-use') {
+                        try {
+                            const retryCred = await signInWithEmailAndPassword(auth, email, password);
+                            return { uid: retryCred.user.uid, errorCode: null };
+                        } catch (retryErr) {
+                            return { uid: null, errorCode: 'auth/email-already-in-use' };
+                        }
+                    }
+                    return { uid: null, errorCode: createCode || code };
+                }
+            }
+            return { uid: null, errorCode: code };
+        }
+    }
+
+    /**
+     * Establece una sesión real de Firebase Auth usando correo sanitizado y fallback determinista
+     * cuando el correo primario ya existe con un PIN anterior.
+     */
+    async _establishFirebaseAuthSession(user, rawPin, { defaultDomain = 'piuhub.internal', signOutFirst = false } = {}) {
+        if (!isFirebaseAvailable || !auth || !rawPin) return null;
+
+        const cleanPin = String(rawPin).trim();
+        const fbPassword = await hashPin(`${cleanPin}_MAGI_PIU_SECURE_AUTH_PEPPER_2026_SALT`);
+        const pinHashTag = user?.pinHash || await hashPin(cleanPin);
+        const { primaryEmail, fallbackEmail } = buildFirebaseAuthEmails(user, pinHashTag, defaultDomain);
+
+        if (signOutFirst && auth.currentUser) {
+            try {
+                await signOut(auth);
+            } catch (e) {}
+        }
+
+        const primaryAttempt = await this._signInOrCreateEmailAuth(primaryEmail, fbPassword);
+        if (primaryAttempt.uid) {
+            return primaryAttempt.uid;
+        }
+
+        if (primaryAttempt.errorCode === 'auth/configuration-not-found' || primaryAttempt.errorCode === 'auth/operation-not-allowed') {
+            console.warn("⚠️ [AuthManager] Proveedor Email/Password no habilitado en Firebase Auth.");
+            return null;
+        }
+
+        // Si el correo primario chocó (ej. PIN actualizado en Firestore o email inválido), usar alias determinista por ID + PIN
+        if (fallbackEmail && fallbackEmail !== primaryEmail) {
+            const fallbackAttempt = await this._signInOrCreateEmailAuth(fallbackEmail, fbPassword);
+            if (fallbackAttempt.uid) {
+                console.log(`🔐 [AuthManager] Sesión Firebase Auth recuperada vía alias interno para ${user?.username || user?.id}.`);
+                return fallbackAttempt.uid;
+            }
+            console.warn(`⚠️ [AuthManager] No se pudo autenticar en Firebase Auth (primario: ${primaryAttempt.errorCode}, fallback: ${fallbackAttempt.errorCode}).`);
+        } else {
+            console.warn(`⚠️ [AuthManager] No se pudo autenticar en Firebase Auth (${primaryAttempt.errorCode}).`);
+        }
+
+        return null;
     }
 
     syncRealtimeUsers() {
@@ -336,40 +439,17 @@ class AuthManager {
 
         const isStaff = user.role === 'SUPERADMIN' || user.role === 'MANAGER';
 
-        // 3. Autenticación y vinculación transparente en Firebase Auth (Modo Híbrido tolerante)
+        // 3. Autenticación y vinculación transparente en Firebase Auth (Modo Híbrido seguro con fallback determinista)
         let authUid = user.authUid || null;
         if (isFirebaseAvailable && auth) {
-            const cleanUser = (user.username || user.name || 'user').toLowerCase().replace(/\s+/g, '_');
-            const fbEmail = user.email || `${cleanUser}@piuhub.internal`;
-            const fbPassword = await hashPin(`${pTrim}_MAGI_PIU_SECURE_AUTH_PEPPER_2026_SALT`);
+            const establishedUid = await this._establishFirebaseAuthSession(user, pTrim, {
+                defaultDomain: isStaff ? 'piuhub.internal' : 'player.piuhub.internal',
+                signOutFirst: true
+            });
 
-            try {
-                if (auth.currentUser) {
-                    await signOut(auth);
-                }
-                const cred = await signInWithEmailAndPassword(auth, fbEmail, fbPassword);
-                authUid = cred.user.uid;
-            } catch (authErr) {
-                // Si no existe aún en Firebase Auth, auto-crearlo de forma silenciosa
-                if (authErr.code === 'auth/user-not-found' || authErr.code === 'auth/invalid-credential') {
-                    try {
-                        const newCred = await createUserWithEmailAndPassword(auth, fbEmail, fbPassword);
-                        authUid = newCred.user.uid;
-                    } catch (createErr) {
-                        if (createErr.code === 'auth/email-already-in-use') {
-                            try {
-                                const retryCred = await signInWithEmailAndPassword(auth, fbEmail, fbPassword);
-                                authUid = retryCred.user.uid;
-                            } catch (e) {}
-                        }
-                    }
-                } else if (authErr.code === 'auth/configuration-not-found') {
-                    console.warn("Firebase Auth Email/Password provider no configurado. Operando en modo Híbrido Firestore.");
-                }
-            }
-
-            // Si se obtuvo un authUid, vincularlo al documento en Firestore sin cambiar su ID histórico
-            if (authUid) {
+            // Si se obtuvo un authUid real, vincularlo al documento en Firestore sin cambiar su ID histórico
+            if (establishedUid) {
+                authUid = establishedUid;
                 user.authUid = authUid;
                 if (db && user.id) {
                     try {
@@ -464,26 +544,22 @@ class AuthManager {
         }
 
         const securePinHash = await hashPin(cleanPin);
+        const newPlayerId = 'usr_player_' + Date.now();
 
         // Crear credencial en Firebase Auth si es auto-registro y no hay staff activo
         let authUid = null;
         if (isFirebaseAvailable && auth && !this.isStaff()) {
-            const fbEmail = clientData.email?.trim() || `${cleanUsername}@player.piuhub.internal`;
-            const fbPassword = await hashPin(`${cleanPin}_MAGI_PIU_SECURE_AUTH_PEPPER_2026_SALT`);
-            try {
-                const cred = await createUserWithEmailAndPassword(auth, fbEmail, fbPassword);
-                authUid = cred.user.uid;
-            } catch (authErr) {
-                if (authErr.code === 'auth/email-already-in-use') {
-                    try {
-                        const cred = await signInWithEmailAndPassword(auth, fbEmail, fbPassword);
-                        authUid = cred.user.uid;
-                    } catch (e) {}
-                }
-            }
+            authUid = await this._establishFirebaseAuthSession({
+                id: newPlayerId,
+                username: cleanUsername,
+                name: clientData.name.trim(),
+                email: clientData.email?.trim() || '',
+                pinHash: securePinHash
+            }, cleanPin, {
+                defaultDomain: 'player.piuhub.internal',
+                signOutFirst: false
+            });
         }
-
-        const newPlayerId = 'usr_player_' + Date.now();
 
         const newPlayer = {
             id: newPlayerId,

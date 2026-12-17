@@ -15,8 +15,12 @@ export async function hashPin(pin, salt = PIN_SALT) {
     const encoder = new TextEncoder();
     const data = encoder.encode(`${salt}:${cleanPin}:${salt}`);
     
-    if (window.crypto && window.crypto.subtle) {
-        const hashBuffer = await window.crypto.subtle.digest("SHA-256", data);
+    const cryptoApi = (typeof globalThis !== 'undefined' && globalThis.crypto)
+        ? globalThis.crypto
+        : (typeof window !== 'undefined' ? window.crypto : null);
+
+    if (cryptoApi && cryptoApi.subtle) {
+        const hashBuffer = await cryptoApi.subtle.digest("SHA-256", data);
         const hashArray = Array.from(new Uint8Array(hashBuffer));
         const hashHex = hashArray.map(b => b.toString(16).padStart(2, "0")).join("");
         return `sha256_${hashHex}`;
@@ -89,4 +93,43 @@ export function escapeHTML(val) {
         }
     });
 }
+
+const SIMPLE_EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+
+function sanitizeEmailLocalPart(raw, fallback = 'user') {
+    const normalized = String(raw || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]+/g, '_')
+        .replace(/^[._-]+|[._-]+$/g, '')
+        .replace(/\.{2,}/g, '.');
+    return (normalized || fallback).slice(0, 48);
+}
+
+/**
+ * Construye correos válidos para Firebase Auth:
+ * - primaryEmail: correo real válido del usuario o alias sanitizado de username.
+ * - fallbackEmail: alias determinista por ID + tag de hash de PIN para recuperarse cuando
+ *   el correo primario ya existe en Firebase Auth con un PIN anterior.
+ *
+ * @param {object} user
+ * @param {string} [pinHashOrTag]
+ * @param {string} [defaultDomain]
+ * @returns {{ primaryEmail: string, fallbackEmail: string }}
+ */
+export function buildFirebaseAuthEmails(user = {}, pinHashOrTag = '', defaultDomain = 'piuhub.internal') {
+    const rawEmail = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+    const cleanUser = sanitizeEmailLocalPart(user?.username || user?.name || user?.id, 'user');
+    const primaryEmail = SIMPLE_EMAIL_REGEX.test(rawEmail)
+        ? rawEmail
+        : `${cleanUser}@${defaultDomain}`;
+
+    const cleanId = sanitizeEmailLocalPart(user?.id || cleanUser, 'usr');
+    const cleanTag = sanitizeEmailLocalPart(String(pinHashOrTag || '').replace(/^(sha256_|fallback_)/, '').slice(0, 12), 'v1');
+    const fallbackEmail = `${cleanId}_${cleanTag}@session.piuhub.internal`;
+
+    return { primaryEmail, fallbackEmail };
+}
+
 
